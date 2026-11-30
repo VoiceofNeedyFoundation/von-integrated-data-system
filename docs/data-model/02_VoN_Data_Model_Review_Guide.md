@@ -6,6 +6,8 @@
 **Companion diagram:** `01_VoN_Complete_Data_Model.drawio`  
 **Scope:** Operational programme data from mobilization through post-placement follow-up
 
+**[Open the complete editable model directly in Draw.io](https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2FVoiceofNeedyFoundation%2Fvon-integrated-data-system%2Fmain%2Fdocs%2Fdata-model%2F01_VoN_Complete_Data_Model.drawio)**
+
 ## 1. Review order
 
 1. Open **Programme Journey** in the Draw.io file to understand the complete flow.
@@ -104,6 +106,8 @@ Stores dated interactions while matching candidates to jobs and progressing thro
 Stores one row for every retention or employment observation after verified joining. The generic `checkpoint` field supports 30-day, 60-day, 90-day, 3-month, 6-month, 12-month and 24-month rules without creating separate columns.
 
 ## 5. Main relationship rules
+
+In the diagram, cardinality is displayed at both ends of every connector: `1` identifies the single parent record, `0..1` identifies an optional record, and `0..*` identifies zero or many child records.
 
 | Parent | Child | Cardinality | Rule |
 |---|---|---|---|
