@@ -144,7 +144,7 @@ In the diagram, cardinality is displayed at both ends of every connector: `1` id
 
 - Reviewer-facing entity names do not use `core.` or other database schema prefixes.
 - Each detailed entity uses the agreed two-column format: **Column name** and **Data type / key**.
-- Curved relationship lines are used to reduce crossings.
+- Straight relationship lines are used so reviewers can reposition and align the tables in Draw.io as needed.
 - Cardinality labels are included on each relationship.
 - Colours distinguish person/outreach, reference, training, employment activity, employment outcome and Phase 2 entities.
 - The database schema decision is deferred to implementation; the business model remains independent of that technical choice.
