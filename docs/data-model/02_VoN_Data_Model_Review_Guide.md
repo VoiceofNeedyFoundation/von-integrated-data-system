@@ -54,6 +54,7 @@ A candidate can join more than one batch over time. Therefore, Registrations is 
 - Rename `enrolment_id` to `registration_id`.
 - A Registration represents the later, formal batch-registration event at the training centre—not the initial mobilisation registration.
 - One Candidate can have many Registrations; one Training Batch can have many Registrations.
+- A Candidate may hold **only one active Registration at a time**. A later batch Registration is allowed after the earlier one is completed, passed or dropped out.
 
 ### Modules are now a reference entity
 
@@ -112,12 +113,12 @@ The current donor-to-project arrangement remains unchanged. Projects remain sepa
 
 ## 5. Main relationship rules
 
-In the diagram, labels at both ends of each straight connector show cardinality: `1` is a single parent record, `0..1` is optional, and `0..*` is zero or many child records.
+In the diagram, every straight connector has one centred, plain-language cardinality label—for example, **1 to many** or **1 to optional 1**. The label is placed at the middle of the arrow.
 
 | Parent | Child | Cardinality | Rule |
 |---|---|---|---|
 | 01 Mobilizations | 02 Candidates | 1 to 0..1 | A mobilization may create one Candidate after initial registration is confirmed |
-| 02 Candidates | 06 Registrations | 1 to many | A candidate may join more than one batch |
+| 02 Candidates | 06 Registrations | 1 to many | A candidate may join more than one batch, but only one Registration can be active at a time; a later batch is allowed after completion, passing or dropout |
 | 03 Centres | 05 Training Batches | 1 to many | A centre hosts multiple batches |
 | 04 Projects | 05 Training Batches | 1 to many | A project supports multiple batches |
 | 05 Training Batches | 06 Registrations | 1 to many | A batch has multiple candidate registrations |
@@ -155,7 +156,7 @@ In the diagram, labels at both ends of each straight connector show cardinality:
 - Reviewer-facing entity names do not use `core.` or database schema prefixes.
 - Detailed entities use the agreed two-column format: **Column name** and **Data type / key**.
 - The approved diagram layout, rectangular table shapes and straight relationship lines are retained.
-- Cardinality labels are included on every relationship.
+- One centred, plain-language cardinality label is included on every relationship.
 - Colours distinguish person/outreach, reference, training, employment activity, employment outcome and Phase 2 entities.
 - The database schema decision is deferred to implementation; this is the business data model.
 
