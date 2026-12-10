@@ -2,158 +2,166 @@
 
 ## Data Model Review Guide
 
-**Review status:** Final draft for organisational review  
+**Review status:** Updated draft for organisational review — 10 December 2026  
 **Companion diagram:** `01_VoN_Complete_Data_Model.drawio`  
-**Scope:** Operational programme data from mobilization through post-placement follow-up
+**Scope:** Operational programme data from mobilisation through post-placement follow-up
 
 **[Open the complete editable model directly in Draw.io](https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2FVoiceofNeedyFoundation%2Fvon-integrated-data-system%2Fmain%2Fdocs%2Fdata-model%2F01_VoN_Complete_Data_Model.drawio)**
 
 ## 1. Review order
 
-1. Open **Programme Journey** in the Draw.io file to understand the complete flow.
-2. Open **Detailed Entity Model** to review table columns, data types, primary keys, foreign keys and cardinalities.
-3. Use this guide to review the purpose and grain of each table and the decisions that shape the model.
+1. Open **Programme Journey** to understand the operational sequence.
+2. Open **Detailed Entity Model** to review table columns, IDs, foreign keys and cardinalities.
+3. Use this guide to understand the purpose and grain of every table.
 
-The model intentionally excludes raw migration evidence, verification sheets, import logs, universal audit logs and reporting views. These are implementation or migration components, not operational programme entities.
+The model excludes raw migration evidence, verification sheets, import logs, universal audit logs and reporting views. These are migration, implementation or reporting components—not operational programme entities.
 
-## 2. Programme journey
+## 2. Confirmed programme journey
 
-Mobilization records prospective candidates. A permanent candidate profile is created only after registration. Candidates can enrol in one or more training batches. Batches belong to a centre and project and have planned/delivered sessions. Attendance and future assessments belong to a specific enrolment. Employers create job opportunities. Candidates progress through placement attempts, attempt-stage follow-ups and post-placement retention checks.
+There are **two different registration moments**:
+
+1. **Initial mobilization registration:** a prospect is contacted and confirms interest. This is held in **Mobilizations**. A permanent Candidate profile can then be created.
+2. **Batch registration at the centre:** when a candidate joins a training batch, a **Registration** record is created. It maps that candidate to that specific Training Batch and indirectly to its Centre.
+
+A candidate can join more than one batch over time. Therefore, Registrations is retained as the junction between Candidates and Training Batches.
+
+`Mobilization → Candidate → Registration → Training Batch → Training → Placement → Post-placement follow-up`
 
 ## 3. Entity inventory
 
 | Table | Entity | Grain: one row represents | Primary key | Important foreign keys | Launch status |
 |---|---|---|---|---|---|
-| 01 | Mobilizations | One prospective candidate/mobilization record | `mobilization_id` | `candidate_id` when registered | Initial launch |
-| 02 | Candidates | One permanent registered person | `candidate_id` | None | Initial launch |
+| 01 | Mobilizations | One prospect and initial mobilization-registration record | `mobilization_id` | `candidate_id` when created | Initial launch |
+| 02 | Candidates | One permanent person profile | `candidate_id` | None | Initial launch |
 | 03 | Centres | One VoN training centre | `centre_id` | None | Initial launch |
 | 04 | Projects | One donor-supported project | `project_id` | None | Initial launch |
-| 05 | Training Batches | One training cohort | `batch_id` | `centre_id`, `project_id` | Initial launch |
-| 06 | Enrolments | One candidate’s training attempt in one batch | `enrolment_id` | `candidate_id`, `batch_id` | Initial launch |
-| 07 | Training Sessions | One planned or delivered batch session | `session_id` | `batch_id` | Initial launch |
-| 08 | Daily Attendance | One enrolment on one training date | `attendance_id` | `enrolment_id` | Initial launch |
-| 09 | Assessments | One enrolment, assessment point, domain and attempt | `assessment_id` | `enrolment_id` | Phase 2 |
-| 10 | Employers | One employer organisation | `employer_id` | None | Initial launch |
-| 11 | Job Opportunities | One vacancy/opportunity offered by an employer | `opportunity_id` | `employer_id` | Initial launch |
-| 12 | Placement Attempts | One candidate attempting one job opportunity | `placement_attempt_id` | `candidate_id`, optional `enrolment_id`, `opportunity_id` | Initial launch |
-| 13 | Placement Attempt Follow-ups | One dated placement-stage interaction | `attempt_followup_id` | `placement_attempt_id`, `candidate_id` | Initial launch |
-| 14 | Post-Placement Follow-ups | One dated retention/income observation | `post_followup_id` | `placement_attempt_id`, `candidate_id`, optional `current_employer_id` | Initial launch |
+| 05 | Training Batches | One training cohort at a centre under a project | `batch_id` | `centre_id`, `project_id` | Initial launch |
+| 06 | Registrations | One candidate joining one training batch | `registration_id` | `candidate_id`, `batch_id` | Initial launch |
+| 07 | Modules | One reusable curriculum module | `module_id` | None | Initial launch |
+| 08 | Training Sessions | One planned or delivered batch session for a module | `session_id` | `batch_id`, `module_id` | Initial launch |
+| 09 | Daily Attendance | One registration on one training date | `attendance_id` | `registration_id` | Initial launch |
+| 10 | Assessments | One registration's result at one module and assessment point | `assessment_id` | `registration_id`, `module_id` | Phase 2 |
+| 11 | Employers | One employer organisation | `employer_id` | None | Initial launch |
+| 12 | Job Opportunities | One vacancy offered by an employer | `opportunity_id` | `employer_id` | Initial launch |
+| 13 | Placement Attempts | One candidate's attempt for one job opportunity | `placement_attempt_id` | `candidate_id`, `registration_id`, optional `opportunity_id` | Initial launch |
+| 14 | Post-Placement Follow-ups | One retention observation at one defined checkpoint | `post_followup_id` | `placement_attempt_id`, `candidate_id`, optional `current_employer_id` | Initial launch |
 
-## 4. Table definitions
+## 4. Confirmed structural decisions
 
-### Table 01 — Mobilizations
+### Registrations replace Enrolments
 
-Stores people contacted before formal registration. A mobilization record may exist without a candidate record. `candidate_id` is populated only after registration.
+- Rename **Enrolments** to **Registrations** throughout the diagram, database keys, descriptions and documentation.
+- Rename `enrolment_id` to `registration_id`.
+- A Registration represents the later, formal batch-registration event at the training centre—not the initial mobilisation registration.
+- One Candidate can have many Registrations; one Training Batch can have many Registrations.
 
-Key fields include financial year, mobilizer name, registration source, prospect name, contact number, basic profile details, three call-response fields, registration decision and the optional candidate link.
+### Modules are now a reference entity
 
-### Table 02 — Candidates
+- Add **Modules** as Table 07.
+- Each Training Session includes `module_id`.
+- Each Assessment includes `module_id`.
+- This supports module-wise delivery and assessment reporting.
 
-Stores permanent personal details once. It does not store batch, current stage or placement status because those values can change and are represented by enrolments and placement attempts.
+### Assessments are module-wise
 
-Key fields include name, gender, date of birth, contact details, disability details, address, education, family income, guardian and registration date.
+- Assessments remain **Phase 2**.
+- Replace `domain` with `module_id`.
+- The supported assessment points are **Baseline** and **Inline**.
+- **Midline** is removed from the model.
 
-### Table 03 — Centres
+### Placement attempt follow-ups are merged
 
-Provides one reusable centre record so centre location, capacity and trainer details are not repeated across batches.
+- The separate **Placement Attempt Follow-ups** table has been removed.
+- The necessary outcome and follow-up fields now sit in **Placement Attempts**: result, rejection reason, next action, next follow-up date and notes.
+- A Placement Attempt links to `registration_id`, so the relevant training cycle remains clear where a candidate has joined multiple batches.
 
-### Table 04 — Projects
+### Post-placement follow-ups have defined checkpoints
 
-Provides one project and donor reference. Batches use `project_id` for consistent project/donor reporting. If multiple donors fund one project in the future, a separate project-donor allocation table can be added without redesigning the programme journey.
+The Post-Placement Follow-ups table supports these checkpoints:
 
-### Table 05 — Training Batches
+- 1 month
+- 3 months
+- 6 months
+- 12 months
+- 24 months
 
-Represents a planned training cohort at one centre under one project. It distinguishes planned intake from actual enrolment and planned dates from the actual end date.
+Each record captures employment status, current employer, current role, monthly salary, reason for leaving when applicable, and deployment/work location.
 
-### Table 06 — Enrolments
+### Mobilization fields
 
-Connects candidates with batches. A candidate can have more than one enrolment across time. Training status, completion, dropout and employment-readiness fields belong here rather than in the candidate or placement tables.
+Mobilizations include:
 
-The `attempt_number` field preserves repeated training attempts without overwriting earlier history.
+- `target_mobilization_month`
+- `mobilizer_name`
+- registration source, initial registration decision and optional Candidate link
 
-### Table 07 — Training Sessions
+A future Staff/User reference entity can replace `mobilizer_name` with `mobilizer_id` when that is in scope.
 
-Uses one row per session instead of Session 01–45 columns. This supports varying schedules, session types, dates, trainers and delivery outcomes.
+### Batch dates
 
-### Table 08 — Daily Attendance
+Training Batches hold planned and actual dates separately:
 
-Uses one row per enrolment per training date instead of Day 1–45 columns. Attendance percentages and totals are derived from these rows rather than stored as duplicated facts.
+- `planned_start_date`
+- `planned_end_date`
+- `actual_start_date`
+- `actual_end_date`
 
-### Table 09 — Assessments (Phase 2)
+### Projects and donors
 
-Uses one row per assessment point, domain and attempt. It supports baseline, midline, endline and future assessment formats without requiring separate score columns. This table is designed now but excluded from the initial system launch.
-
-### Table 10 — Employers
-
-Stores permanent employer organisation and contact details. Vacancy-specific information is not stored here.
-
-### Table 11 — Job Opportunities
-
-Stores individual vacancies, including role, location, openings, salary range, education requirement, disability types considered, recorded date and opportunity status.
-
-### Table 12 — Placement Attempts
-
-Tracks a candidate’s progress against one opportunity: attempt, interview, offer, joining and verification. It links directly to the candidate as required. `enrolment_id` remains optional so candidates can return for placement support even when the original training attempt is unavailable or not applicable.
-
-Jobs found outside VoN should still receive an employer and opportunity record so placement history remains consistent.
-
-### Table 13 — Placement Attempt Follow-ups
-
-Stores dated interactions while matching candidates to jobs and progressing through interview and offer stages. It is separate from post-placement follow-up because the purpose and timing are different.
-
-### Table 14 — Post-Placement Follow-ups
-
-Stores one row for every retention or employment observation after verified joining. The generic `checkpoint` field supports 30-day, 60-day, 90-day, 3-month, 6-month, 12-month and 24-month rules without creating separate columns.
+The current donor-to-project arrangement remains unchanged. Projects remain separate reference records and Training Batches link through `project_id`. A dedicated Donors or Project–Donor mapping design will be added only if the funding rule changes.
 
 ## 5. Main relationship rules
 
-In the diagram, cardinality is displayed at both ends of every connector: `1` identifies the single parent record, `0..1` identifies an optional record, and `0..*` identifies zero or many child records.
+In the diagram, labels at both ends of each straight connector show cardinality: `1` is a single parent record, `0..1` is optional, and `0..*` is zero or many child records.
 
 | Parent | Child | Cardinality | Rule |
 |---|---|---|---|
-| 01 Mobilizations | 02 Candidates | 0..1 to 1 | A mobilization may result in one registered candidate |
-| 02 Candidates | 06 Enrolments | 1 to many | A candidate may join more than one batch over time |
+| 01 Mobilizations | 02 Candidates | 1 to 0..1 | A mobilization may create one Candidate after initial registration is confirmed |
+| 02 Candidates | 06 Registrations | 1 to many | A candidate may join more than one batch |
 | 03 Centres | 05 Training Batches | 1 to many | A centre hosts multiple batches |
 | 04 Projects | 05 Training Batches | 1 to many | A project supports multiple batches |
-| 05 Training Batches | 06 Enrolments | 1 to many | A batch contains multiple candidate enrolments |
-| 05 Training Batches | 07 Training Sessions | 1 to many | A batch has multiple sessions |
-| 06 Enrolments | 08 Daily Attendance | 1 to many | An enrolment has multiple dated attendance records |
-| 06 Enrolments | 09 Assessments | 1 to many | An enrolment can have multiple assessment results |
-| 10 Employers | 11 Job Opportunities | 1 to many | An employer can open multiple opportunities |
-| 02 Candidates | 12 Placement Attempts | 1 to many | A candidate can attempt multiple jobs |
-| 11 Job Opportunities | 12 Placement Attempts | 1 to many | One opportunity can receive multiple candidate attempts |
-| 12 Placement Attempts | 13 Placement Attempt Follow-ups | 1 to many | An attempt can have multiple pre-joining interactions |
-| 12 Placement Attempts | 14 Post-Placement Follow-ups | 1 to many | A verified joining can have multiple retention observations |
+| 05 Training Batches | 06 Registrations | 1 to many | A batch has multiple candidate registrations |
+| 05 Training Batches | 08 Training Sessions | 1 to many | A batch has multiple sessions |
+| 07 Modules | 08 Training Sessions | 1 to many | A module can be delivered in multiple sessions |
+| 06 Registrations | 09 Daily Attendance | 1 to many | A registration has multiple dated attendance records |
+| 06 Registrations | 10 Assessments | 1 to many | A registration can have multiple assessment results |
+| 07 Modules | 10 Assessments | 1 to many | A module can have multiple candidate assessment results |
+| 11 Employers | 12 Job Opportunities | 1 to many | An employer can open multiple opportunities |
+| 02 Candidates | 13 Placement Attempts | 1 to many | A candidate can make multiple placement attempts |
+| 06 Registrations | 13 Placement Attempts | 1 to many | Each attempt is linked to the candidate's relevant batch registration |
+| 12 Job Opportunities | 13 Placement Attempts | 1 to many | An opportunity can receive multiple candidate attempts |
+| 13 Placement Attempts | 14 Post-Placement Follow-ups | 1 to many | A verified joining can have multiple retention observations |
+| 11 Employers | 14 Post-Placement Follow-ups | 0..1 to many | A later follow-up may record a current employer |
 
 ## 6. Core validation rules
 
-- Every operational record must use a stable ID; names and row numbers are never keys.
-- Candidate profiles are created only after a positive registration decision.
-- Phone numbers are stored as text and validated for the expected digit length.
-- Disability percentage must be between 0 and 100 when provided.
-- Batch start and end dates must be logically ordered.
-- Planned intake and openings cannot be negative.
-- Attendance must be unique for the same enrolment and date.
+- Every operational record uses a stable ID; names and row numbers are never keys.
+- A Candidate is created only after a positive initial registration decision.
+- A new Registration is created every time a Candidate joins a Batch; previous registrations are never overwritten.
+- A Registration's Centre is derived through its Training Batch's `centre_id`.
+- Daily Attendance must be unique for the same `registration_id` and date.
 - Session number must be unique within a batch.
-- Assessment score cannot exceed the maximum score.
+- Every Training Session must reference a Module.
+- Assessments must use only Baseline or Inline as the assessment point.
+- Assessment score cannot exceed maximum score.
+- Actual batch dates must not replace planned dates.
+- Placement Attempts must reference the relevant Candidate and Registration.
 - Joining cannot be marked verified without a joining date.
-- Post-placement follow-ups must preserve both the due checkpoint and actual follow-up date.
+- Post-placement checkpoints must be restricted to 1, 3, 6, 12 or 24 months.
 - Foreign-key values must come from validated parent records; unmatched migration records remain in a separate review process.
 
 ## 7. Diagram and naming standards
 
-- Reviewer-facing entity names do not use `core.` or other database schema prefixes.
-- Each detailed entity uses the agreed two-column format: **Column name** and **Data type / key**.
-- Straight relationship lines are used so reviewers can reposition and align the tables in Draw.io as needed.
-- Cardinality labels are included on each relationship.
+- Reviewer-facing entity names do not use `core.` or database schema prefixes.
+- Detailed entities use the agreed two-column format: **Column name** and **Data type / key**.
+- The approved diagram layout, rectangular table shapes and straight relationship lines are retained.
+- Cardinality labels are included on every relationship.
 - Colours distinguish person/outreach, reference, training, employment activity, employment outcome and Phase 2 entities.
-- The database schema decision is deferred to implementation; the business model remains independent of that technical choice.
+- The database schema decision is deferred to implementation; this is the business data model.
 
-## 8. Review confirmations requested
+## 8. Remaining implementation clarifications
 
-1. Confirm whether the three call-response fields are sufficient for launch or whether unlimited dated mobilization contacts will be needed later.
-2. Confirm that assessments remain excluded from the initial launch.
-3. Confirm the follow-up checkpoints VoN will use operationally; the model supports all currently discussed intervals.
-4. Confirm that every external/direct job will be represented through an employer and job-opportunity record.
-5. Confirm whether one project has only one donor for the current launch.
-
+1. Confirm whether any session can cover more than one module. If yes, replace the simple `module_id` in Training Sessions with a Session–Module mapping table.
+2. Confirm the exact business definition and spelling of **Inline** for the assessment data dictionary.
+3. Confirm whether a post-placement checkpoint is optional when the candidate cannot be contacted.
+4. Confirm whether to introduce a Staff/User reference table for `mobilizer_id` in a later implementation phase.
