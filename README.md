@@ -13,4 +13,4 @@ The editable file is stored in the [Voice of Needy project folder](https://drive
 
 A synchronized repository copy is available at [Complete Data Model](docs/data-model/01_VoN_Complete_Data_Model.drawio).
 
-The current model contains 18 VoN tables: 13 operational tables and 5 supporting tables. Supabase `auth.users` is used as the managed authentication source. Staff role is stored as a controlled field on User Profiles; no separate roles table is created. Assessments remains planned for Phase 2.
+The current model contains 13 VoN operational tables plus one internal `dropdown_options` configuration table. No separate staff, role, staff-assignment, lookup-category or lookup-value tables are added. Staff fields map directly to the existing Supabase user/authentication source. Assessments remains planned for Phase 2.
