@@ -18,5 +18,7 @@ test('The demo source returns the same seeded store and register overlay as befo
   assert.equal(actual.people.find(person=>person.key==='K-0001')?.name,'Fictional updated candidate')
   assert.equal(selectDataSource(),demoDataSource)
   assert.equal(selectDataSource('demo'),demoDataSource)
-  assert.throws(()=>selectDataSource('supabase'),/Unsupported VITE_DATA_SOURCE/)
+  assert.notEqual(selectDataSource('supabase'),demoDataSource)
+  assert.equal(selectDataSource('supabase').initialStore({}).people.length,0)
+  assert.throws(()=>selectDataSource('unavailable'),/Unsupported VITE_DATA_SOURCE/)
 })
