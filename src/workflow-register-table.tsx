@@ -6,7 +6,8 @@ import type {Store} from './data'
 import {candidateAliases,candidateNumber} from './registration'
 import {DEMO_USER,indiaDate,indiaTime} from './mobilisation-register'
 import {useLanguage} from './i18n'
-import {entryTypes,pageEntries,workflowPages} from './workflow-register'
+import {entryTypes,workflowPages} from './workflow-register'
+import {dataSource} from './data-source'
 import type {RegisterEntry,SummaryPart,WorkflowKind,WorkflowPage} from './workflow-register'
 
 const titles:Record<WorkflowPage,string>={
@@ -42,7 +43,7 @@ export function WorkflowRegisterTable({page,store,revision,open,canEdit,notify}:
   const key=JSON.stringify([page,first,last,revision])
   useEffect(()=>{
     let active=true
-    pageEntries(page,first,last).then(rows=>{if(active)setResult({key,rows})})
+    dataSource.pageEntries(page,first,last).then(rows=>{if(active)setResult({key,rows})})
       .catch(()=>{if(active)setResult({key,rows:[],error:true})})
     return ()=>{active=false}
   },[key,page,first,last])
