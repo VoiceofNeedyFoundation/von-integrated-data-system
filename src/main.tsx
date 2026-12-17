@@ -6,7 +6,10 @@ import {createRoot} from 'react-dom/client'
 import {Bar,BarChart,CartesianGrid,Legend,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts'
 import {Activity, ArrowRight, Bell, BriefcaseBusiness, Building2, CalendarDays, ChevronDown, ChevronRight, CircleCheck, CircleHelp, ClipboardCheck, Clock3, Database, Download, Filter, FlaskConical, GraduationCap, LayoutDashboard, Menu, PanelLeftClose, PanelLeftOpen, Plus, RotateCcw, ShieldCheck, Target, TrendingUp, UserCheck, UserRound, UsersRound, X} from 'lucide-react'
 import '@fontsource-variable/dm-sans'
-import {ASSESSMENT_ENABLED} from './features'
+import {ASSESSMENT_ENABLED,isPageEnabled,landingPage,resolvePage} from './features'
+import {AuthGate} from './auth/AuthGate'
+import {useAuth} from './auth/context'
+import {UserIdentity} from './auth/UserIdentity'
 import {useSave} from './save'
 import './style.css'
 import vnfIcon from './vnf-icon.png'
@@ -26,7 +29,7 @@ import type {Language} from './i18n'
 import {CandidateRecordForm,MobilisationTables} from './mobilisation-tables'
 import type {CandidateEditor} from './mobilisation-tables'
 import {registrationAction} from './mobilisation-register'
-import {dataSource} from './data-source'
+import {dataSource,sourceMode} from './data-source'
 import {indiaDate,readyForRegistration} from './mobilisation-rules'
 import {candidateNumber,hasEnrollment,mobilisationId} from './registration'
 import type {RegisterState} from './mobilisation-register'
@@ -64,15 +67,16 @@ const editRights:Record<Role,Page[]| 'all'>={
   Mobiliser:['Mobilisation'],
   'Trainer & Placement coordinator':['Training','Assessment','Employment Readiness','Placement & Retention','Employers']
 }
-const canRoleEdit=(role:Role,page:Page)=>editRights[role]==='all'||editRights[role].includes(page)
+const canRoleEdit=(role:Role,page:Page)=>sourceMode==='supabase'||editRights[role]==='all'||editRights[role].includes(page)
 const pageNumber=(page:Page)=>PAGES.indexOf(page)+1
 const pageLabel=(page:Page)=>page==='Mobilisation'?'Mobilisation & Registration':page
 const numbered=(page:Page,index:number,label:string)=>`${pageNumber(page)}.${index} ${label}`
 const slug=(page:Page)=>page.toLowerCase().replace(' & ',' ').replaceAll(' ','-')
-const assessmentBlocked=(page:Page)=>page==='Assessment'&&!ASSESSMENT_ENABLED
-const hashPage=()=>PAGES.find(p=>'#'+slug(p)===location.hash)??'Overview'
-const pageFromHash=()=>assessmentBlocked(hashPage())?'Overview':hashPage()
+const pageBlocked=(page:Page)=>!isPageEnabled(page,sourceMode)
+const hashPage=()=>PAGES.find(p=>'#'+slug(p)===location.hash)??landingPage(sourceMode)
+const pageFromHash=()=>resolvePage(hashPage(),sourceMode)
 const assessmentNotice='Assessments is not active now'
+const unavailableNotice=(page:Page)=>page==='Assessment'?assessmentNotice:'This page is not active yet.'
 const isFullMonth=(f:Filters)=>Boolean(f.start&&f.end&&f.start.slice(0,7)===f.end.slice(0,7)&&f.start.endsWith('-01')&&f.end===monthEnd(f.start.slice(0,7)))
 const niceMonth=(s:string)=>new Intl.DateTimeFormat('en-IN',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(s.slice(0,7)+'-01T00:00:00Z'))
 const dateLabel=(f:Filters)=>f.start&&f.end?(isFullMonth(f)?niceMonth(f.start):fmtDate(f.start)+' – '+fmtDate(f.end)):f.start?'From '+fmtDate(f.start):f.end?'Until '+fmtDate(f.end):'All reporting periods'
@@ -92,7 +96,7 @@ function Sidebar({page,go,open,close,about,tx,collapsed,toggle}:{page:Page;go:(p
     <nav aria-label="Program sections">{PAGES.map((p,i)=>{
       const Icon=icons[i], label=`${i+1}. ${tx(pageLabel(p))}`
       const content=<><Icon size={18}/><span>{label}</span>{p===page&&<i/>}</>
-      return assessmentBlocked(p)
+      return pageBlocked(p)
         ? <button key={p} type="button" className="nav-unavailable" aria-disabled="true" aria-label={label} title={collapsed?label:undefined} onClick={()=>go(p)}>{content}</button>
         : <a key={p} href={'#'+slug(p)} aria-label={label} title={collapsed?label:undefined} aria-current={p===page?'page':undefined} onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();go(p)}}}>{content}</a>
     })}</nav>
@@ -232,6 +236,7 @@ function MoreInsights({title='More insights',children}:{title?:string;detail:str
 type Overlay={kind:'workflow';workflow:WorkflowKind;ref?:RecordRef;saved?:SavedDetails;source?:RegisterEntry}|{kind:'candidate-record';editor:CandidateEditor}|{kind:'attendance';batch?:string}|{kind:'detail';detail:Detail}|{kind:'form';action:Action;defaults?:Record<string,string>}|{kind:'metric';index:number}|{kind:'task';name:string}|{kind:'quality';name:string}|{kind:'queue'|'about'|'report'}
 const actionDescription:Partial<Record<Page,string>>={Mobilisation:'Candidate mobilisation and registration records',Training:'Batches',Assessment:'Candidate assessments','Employment Readiness':'Candidate readiness','Placement & Retention':'Placement and follow-up records',Employers:'Employer pipeline'}
 function Dashboard(){
+  const auth=useAuth()
   const [initialRegister]=useState(()=>{
     try{return {records:dataSource.readRegister(),error:false}}
     catch{return {records:{} as RegisterState,error:true}}
@@ -252,7 +257,9 @@ function Dashboard(){
   },[])
   const [page,setPage]=useState<Page>(pageFromHash)
   const [role,setRole]=useState<Role>('Leadership')
-  const [language,setLanguage]=useState<Language>('en')
+  const [demoLanguage,setDemoLanguage]=useState<Language>('en')
+  const language=auth?.language??demoLanguage
+  const setLanguage=auth?.setLanguage??setDemoLanguage
   const [filters,setFilters]=useState<Filters>(()=>({...FILTERS,fy:'2026–27'}))
   const [mobile,setMobile]=useState(false)
   const [navCollapsed,setNavCollapsed]=useState(()=>localStorage.getItem('vnf-ids-nav-collapsed')==='true')
@@ -264,7 +271,7 @@ function Dashboard(){
   const [readinessFilter,setReadinessFilter]=useState('')
   const tx=(value:string)=>translate(value,language)
   useEffect(()=>{document.documentElement.lang=language},[language])
-  const canEditPage=(target:Page)=>!assessmentBlocked(target)&&canRoleEdit(role,target)
+  const canEditPage=(target:Page)=>!pageBlocked(target)&&canRoleEdit(role,target)
   const canEdit=canEditPage(page)
   useEffect(()=>{workflowOpen.current++},[page,role])
   const currentOverlay=overlay.at(-1)
@@ -304,15 +311,16 @@ function Dashboard(){
     }
     push({kind:'form',action,defaults})
   }
-  const go=(p:Page)=>{if(assessmentBlocked(p)){setMobile(false);notify(assessmentNotice);return}setPage(p);if(p!=='Mobilisation')setFilters(f=>({...f,mobiliser:''}));setTab('analytics');setOverlay([]);setMobile(false);setReadinessFilter('');if(location.hash!=='#'+slug(p))history.pushState(null,'','#'+slug(p));window.scrollTo(0,0)}
+  const go=(p:Page)=>{if(pageBlocked(p)){setMobile(false);notify(unavailableNotice(p));return}setPage(p);if(p!=='Mobilisation')setFilters(f=>({...f,mobiliser:''}));setTab('analytics');setOverlay([]);setMobile(false);setReadinessFilter('');if(location.hash!=='#'+slug(p))history.pushState(null,'','#'+slug(p));window.scrollTo(0,0)}
   useEffect(()=>{
-    const redirectAssessment=()=>{
-      if(!assessmentBlocked(hashPage()))return
-      history.replaceState(null,'','#overview')
-      notify(assessmentNotice)
+    const redirectUnavailable=()=>{
+      const requested=hashPage()
+      if(!pageBlocked(requested))return
+      history.replaceState(null,'','#'+slug(landingPage(sourceMode)))
+      notify(unavailableNotice(requested))
     }
-    const update=()=>{redirectAssessment();setPage(pageFromHash());setOverlay([]);setTab('analytics');window.scrollTo(0,0)}
-    redirectAssessment()
+    const update=()=>{redirectUnavailable();setPage(pageFromHash());setOverlay([]);setTab('analytics');window.scrollTo(0,0)}
+    redirectUnavailable()
     window.addEventListener('popstate',update)
     window.addEventListener('hashchange',update)
     return()=>{window.removeEventListener('popstate',update);window.removeEventListener('hashchange',update)}
@@ -471,14 +479,15 @@ function Dashboard(){
       <header className="topbar">
         <button className="icon-button hamburger" aria-label="Open menu" aria-controls="workspace-navigation" aria-expanded={mobile} onClick={()=>setMobile(true)}><Menu size={22}/></button>
         <div className="top-actions">
-          <span className="demo-pill"><FlaskConical size={14}/> {tx('Demo data')}</span>
+          <span className="demo-pill"><FlaskConical size={14}/> {tx(auth?'Connected workspace':'Demo data')}</span>
           <div className="language-toggle" role="group" aria-label="Language"><button aria-pressed={language==='en'} onClick={()=>setLanguage('en')}>EN</button><button aria-pressed={language==='kn'} onClick={()=>setLanguage('kn')}>ಕನ್ನಡ</button></div>
-          <label className="role"><span className="avatar">{role.split(' ').filter(word=>word!=='&').map(word=>word[0]).join('').slice(0,2)}</span><span className="role-text"><small>{tx('Viewing as')}</small><span>{tx(role)}</span></span><ChevronDown size={14}/><select aria-label={tx('Preview role')} value={role} onChange={e=>{const r=ROLES.find(r=>r===e.target.value);if(r&&r!==role){setRole(r);setOverlay([])}}}>{ROLES.map(r=><option key={r} value={r}>{tx(r)}</option>)}</select></label>
+          {auth?<UserIdentity/>:<label className="role"><span className="avatar">{role.split(' ').filter(word=>word!=='&').map(word=>word[0]).join('').slice(0,2)}</span><span className="role-text"><small>{tx('Viewing as')}</small><span>{tx(role)}</span></span><ChevronDown size={14}/><select aria-label={tx('Preview role')} value={role} onChange={e=>{const r=ROLES.find(r=>r===e.target.value);if(r&&r!==role){setRole(r);setOverlay([])}}}>{ROLES.map(r=><option key={r} value={r}>{tx(r)}</option>)}</select></label>}
         </div>
       </header>
       <FiltersBar key={page+language} page={page} filters={filters} set={updateFilters} store={store} clear={()=>setFilters({...FILTERS,fy:'2026–27'})} tx={tx}/>
       <main id="main-content">
         {workflowRevision<0&&<p className="inline-error" role="alert">{tx('The register could not be opened.')}</p>}
+        {auth&&<p className="drawer-explainer" role="status">{tx('Connected data is not available yet.')}</p>}
         <Hero page={page} tx={tx}/>
         <div className="section-heading"><div><h2>{tx('Key indicators')}</h2></div>
           {canEdit&&page==='Assessment'&&<button className="button primary" onClick={()=>start(actions.find(a=>a.title==='Record assessment')!)}><Plus size={17}/> {tx('Record assessment')}</button>}
@@ -519,5 +528,9 @@ class ErrorBoundary extends Component<{children:ReactNode},{error:boolean}>{
   static getDerivedStateFromError(){return {error:true}}
   render(){return this.state.error?<div className="error-page"><CircleHelp size={32}/><h1>Dashboard unavailable</h1><p>Reload to start a fresh demonstration session.</p><button className="button primary" onClick={()=>location.reload()}><RotateCcw size={16}/> Reload dashboard</button></div>:this.props.children}
 }
+function WorkspaceLoading(){
+  const {tx}=useLanguage()
+  return <div className="loading-page" role="status"><Logo/><span className="spinner"/> {sourceMode==='supabase'?tx('Loading workspace…'):'Loading the demo workspace…'}</div>
+}
 const App=lazy(async()=>({default:Dashboard}))
-createRoot(document.getElementById('root')!).render(<ErrorBoundary><Suspense fallback={<div className="loading-page" role="status"><Logo/><span className="spinner"/> Loading the demo workspace…</div>}><App/></Suspense></ErrorBoundary>)
+createRoot(document.getElementById('root')!).render(<ErrorBoundary><AuthGate brand={<Logo/>}><Suspense fallback={<WorkspaceLoading/>}><App/></Suspense></AuthGate></ErrorBoundary>)

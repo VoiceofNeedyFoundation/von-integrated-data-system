@@ -2,6 +2,8 @@ import type {Store} from '../data.ts'
 import type {Command,RegisterState,saveRegister} from '../mobilisation-register.ts'
 import type {loadSavedDetails,pageEntries,saveWorkflow} from '../workflow-register.ts'
 
+export type DataSourceMode='demo'|'supabase'
+
 export interface DataSource {
   readRegister():RegisterState
   initialStore(register:RegisterState):Store
