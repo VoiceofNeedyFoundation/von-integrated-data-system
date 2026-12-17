@@ -10,7 +10,7 @@ import {ASSESSMENT_ENABLED} from './features'
 import {useSave} from './save'
 import './style.css'
 import vnfIcon from './vnf-icon.png'
-import {AS_OF,CENTRES,DISABILITIES,DISTRICTS,DOMAINS,EDUCATION,GENDERS,MOBILISERS,MODULES,PROJECTS,SOURCES,fmtDate,month,day,seedLegacy} from './data'
+import {AS_OF,CENTRES,DISABILITIES,DISTRICTS,DOMAINS,EDUCATION,GENDERS,MOBILISERS,MODULES,PROJECTS,SOURCES,fmtDate,month,day} from './data'
 import type {Milestone,Store} from './data'
 import {FILTERS,FY,PAGES,STAGES,days,happened,mean,metrics,scoped} from './metrics'
 import type {Filters,Page,Scope} from './metrics'
@@ -25,14 +25,15 @@ import {LanguageProvider, savedMessage, translate, useLanguage} from './i18n'
 import type {Language} from './i18n'
 import {CandidateRecordForm,MobilisationTables} from './mobilisation-tables'
 import type {CandidateEditor} from './mobilisation-tables'
-import {applyRegister,readRegister,registrationAction,saveRegister} from './mobilisation-register'
+import {registrationAction} from './mobilisation-register'
+import {dataSource} from './data-source'
 import {indiaDate,readyForRegistration} from './mobilisation-rules'
-import {candidateNumber,hasEnrollment,identityLedgerKey,identityLock,migrateCandidateLifecycle,mobilisationId} from './registration'
+import {candidateNumber,hasEnrollment,mobilisationId} from './registration'
 import type {RegisterState} from './mobilisation-register'
 import type {RecordRow} from './components'
 import {WorkflowRegisterTable} from './workflow-register-table'
 import {EmployerEditForm} from './employer-workflow'
-import {applyWorkflowPatches,backupCandidateLifecycle,loadSavedDetails,loadWorkflow,saveWorkflow,verifyWorkflowRevision,workflowPages} from './workflow-register'
+import {workflowPages} from './workflow-register'
 import type {RecordRef,RegisterEntry,SavedDetails,WorkflowChange,WorkflowKind,WorkflowPage} from './workflow-register'
 import {applyAttendanceWorkflow,applyWorkflowForm,attendanceFor,followupRef,openWorkflowForm,workflowAction} from './workflow-operations'
 
@@ -232,25 +233,20 @@ type Overlay={kind:'workflow';workflow:WorkflowKind;ref?:RecordRef;saved?:SavedD
 const actionDescription:Partial<Record<Page,string>>={Mobilisation:'Candidate mobilisation and registration records',Training:'Batches',Assessment:'Candidate assessments','Employment Readiness':'Candidate readiness','Placement & Retention':'Placement and follow-up records',Employers:'Employer pipeline'}
 function Dashboard(){
   const [initialRegister]=useState(()=>{
-    try{return {records:readRegister(),error:false}}
+    try{return {records:dataSource.readRegister(),error:false}}
     catch{return {records:{} as RegisterState,error:true}}
   })
   const [register,setRegister]=useState(initialRegister.records)
-  const [store,setStore]=useState(()=>applyRegister(seedLegacy(),initialRegister.records))
+  const [store,setStore]=useState(()=>dataSource.initialStore(initialRegister.records))
   const [workflowRevision,setWorkflowRevision]=useState<number|null>(null)
   const workflowOpen=useRef(0)
   useEffect(()=>{
     let active=true
     const load=async()=>{
-      const latestRegister=readRegister()
-      const {patches,revision}=await loadWorkflow()
-      if(!localStorage.getItem(identityLedgerKey))await backupCandidateLifecycle(latestRegister,patches)
-      const ledger=JSON.parse(localStorage.getItem(identityLedgerKey)??'{}')
-      const migrated=migrateCandidateLifecycle(applyWorkflowPatches(applyRegister(store,latestRegister),patches),ledger)
-      localStorage.setItem(identityLedgerKey,JSON.stringify(migrated.ledger))
-      if(active){setStore(migrated.store);setRegister(latestRegister);setWorkflowRevision(revision)}
+      const next=await dataSource.load(store)
+      if(active){setStore(next.store);setRegister(next.register);setWorkflowRevision(next.revision)}
     }
-    const opening=navigator.locks?navigator.locks.request(identityLock,load):load()
+    const opening=load()
     opening.catch(()=>{if(active)setWorkflowRevision(-1)})
     return ()=>{active=false}
   },[])
@@ -357,7 +353,7 @@ function Dashboard(){
     const request=++workflowOpen.current
     try{
       if(workflowRevision===null||workflowRevision<0)throw Error('The register could not be opened.')
-      const saved=ref&&workflow!=='attendance'&&workflow!=='employer'?await loadSavedDetails(ref):undefined
+      const saved=ref&&workflow!=='attendance'&&workflow!=='employer'?await dataSource.loadSavedDetails(ref):undefined
       if(request===workflowOpen.current)push({kind:'workflow',workflow,ref,saved,source})
     }catch(error){if(request===workflowOpen.current)notify(error instanceof Error?error.message:'The register could not be opened.')}
   }
@@ -379,7 +375,7 @@ function Dashboard(){
     open={entry=>void startWorkflow(entry.record.kind,entry.record,entry)}/>
   const saveWorkflowForm=async (update:(current:Store)=>WorkflowChange,message:string,source?:RegisterEntry,savedTitle=false)=>{
     if(workflowRevision===null||workflowRevision<0)throw Error('The register could not be opened.')
-    const next=await saveWorkflow(store,workflowRevision,update,source,register)
+    const next=await dataSource.saveWorkflow(store,workflowRevision,update,source,register)
     setStore(next.store)
     setWorkflowRevision(next.revision)
     close()
@@ -426,7 +422,7 @@ function Dashboard(){
       title=editor.kind==='add'?'Add candidate':editor.kind==='import'?'Import mobilisation list':editor.kind==='register'?'Register candidate':editor.kind==='edit-registration'?'Edit registration':'Edit mobilisation record'
       body=<CandidateRecordForm editor={editor} store={store} scope={mobilisationScope} register={register} readOnly={!canEditPage('Mobilisation')} close={close} save={async command=>{
         if(workflowRevision===null||workflowRevision<0)throw Error('The register could not be opened.')
-        const next=await saveRegister(store,register,command,()=>verifyWorkflowRevision(workflowRevision))
+        const next=await dataSource.saveCandidate(store,register,command,workflowRevision)
         setStore(next.store)
         setRegister(next.register)
         close()
