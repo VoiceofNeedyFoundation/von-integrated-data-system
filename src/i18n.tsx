@@ -3,6 +3,7 @@ import {createContext, useContext} from 'react'
 export type Language = 'en' | 'kn'
 
 const kn: Record<string,string> = {
+  "{num} of {den} employers":"{den} ಉದ್ಯೋಗದಾತರಲ್ಲಿ {num}",
   "Back to previous view":"ಹಿಂದಿನ ನೋಟಕ್ಕೆ ಹಿಂತಿರುಗಿ",
   "All projects":"ಎಲ್ಲಾ ಯೋಜನೆಗಳು",
   "Close drawer":"ಬದಿಯ ಫಲಕವನ್ನು ಮುಚ್ಚಿ",
