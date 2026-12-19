@@ -2,6 +2,7 @@ import {candidateNumber,hasEnrollment} from './registration'
 import {useState} from 'react'
 import type {ReactNode} from 'react'
 import {ACTIONS} from './actions'
+import {RecordLookup} from './record-lookup'
 import {ActionForm} from './components'
 import {AS_OF,DISABILITIES,DISTRICTS,JOBS,current,day,event,id} from './data'
 import type {Employer,Event,Store,Vacancy} from './data'
@@ -147,13 +148,13 @@ function SectionPanel({title,open,onOpen,error,children}:{title:Section;open:boo
 
 function EditorField({label,value,change,options,type='text',multiline=false}:{label:string;value:string;change:(value:string)=>void;options?:readonly ({value:string;label:string}|string)[];type?:string;multiline?:boolean}){
   const {tx}=useLanguage()
-  return <label className="form-field">{tx(label)}{options
-      ?<select aria-label={tx(label)} value={value} onChange={event=>change(event.target.value)}><option value="">{tx('Select an option')}</option>{options.map(option=>{
+  return <label className="form-field">{tx(label)}{options&&(options.length>15||['Candidate','Vacancy'].includes(label))?<RecordLookup name={label} label={label} value={value} options={options} onChange={change}/>:options
+      ?<select name={label} aria-label={tx(label)} value={value} onChange={event=>change(event.target.value)}><option value="">{tx('Select an option')}</option>{options.map(option=>{
         const item=typeof option==='string'?{value:option,label:option}:option
         return <option key={item.value} value={item.value}>{tx(item.label)}</option>
       })}</select>
-      :multiline?<textarea aria-label={tx(label)} rows={2} value={value} onChange={event=>change(event.target.value)}/>
-      :<input aria-label={tx(label)} type={type} value={value} onChange={event=>change(event.target.value)}/>}</label>
+      :multiline?<textarea name={label} aria-label={tx(label)} rows={2} value={value} onChange={event=>change(event.target.value)}/>
+      :<input name={label} aria-label={tx(label)} type={type} value={value} onChange={event=>change(event.target.value)}/>}</label>
 }
 
 export function EmployerEditForm({store,scope,employer,close,save}:{store:Store;scope:Scope;employer:Employer;close:()=>void;save:(update:(current:Store)=>WorkflowChange)=>Promise<void>}){
@@ -217,7 +218,7 @@ export function EmployerEditForm({store,scope,employer,close,save}:{store:Store;
     </>
   }
 
-  return <ActionForm action={action} store={store} scope={scope} close={close} defaults={defaults} commit={async values=>{
+  return <ActionForm submitLabel="Save changes" action={action} store={store} scope={scope} close={close} defaults={defaults} commit={async values=>{
     setError(undefined)
     try{await save(currentStore=>reviseEmployer(currentStore,currentStore.employers.find(item=>item.id===employer.id)??employer,values,draft))}
     catch(error){

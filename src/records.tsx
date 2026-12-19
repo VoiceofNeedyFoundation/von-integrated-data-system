@@ -1,3 +1,4 @@
+import {batchLabel} from './batch-display'
 import {ASSESSMENT_ENABLED} from './features'
 import {useState} from 'react'
 import {CalendarDays,ClipboardList,Plus} from 'lucide-react'
@@ -22,9 +23,9 @@ const mobil=cols([['name','Candidate name'],['id','Mobilisation ID'],['registrat
 const assess=cols([['name','Candidate name'],['id','Candidate ID'],['batch','Batch'],['centre','Centre'],['base','Baseline'],['end','Endline'],['gain','Score change'],['profile','Profile',true],['reason','Missing reason'],['quality','Verification',true]])
 const ready=cols([['name','Candidate name'],['id','Candidate ID'],['batch','Batch'],['centre','Centre'],['profile','Profile',true],['documents','Documents',true],['resume','Resume',true],['interview','Interview prep',true],['gate','Readiness',true],['vacancy','Vacancy mapping'],['quality','Verification',true]])
 const place=cols([['name','Candidate name'],['id','Candidate ID'],['batch','Batch'],['employer','Employer'],['role','Role'],['interview','Interview date'],['result','Interview result'],['offer','Offer status'],['joining','Joining date'],['verify','Joining verification',true],['suitability','Suitability',true],['latest','Employment status',true],['next','Next follow-up'],['milestone','Next milestone']])
-const appearances=cols([['candidate','Candidate ID'],['batch','Batch'],['centre','Centre'],['date','Appearance date'],['employer','Employer'],['role','Role'],['outcome','Outcome',true],['income','Income'],['reason','Rejection reason'],['next','Next step']])
-const followups=cols([['candidate','Candidate ID'],['batch','Batch'],['milestone','Milestone'],['due','Due date'],['date','Recorded date'],['status','Employment status',true],['same','Same employer'],['income','Current income'],['reason','Reason for leaving'],['next','Next step']])
-const batches=cols([['id','Batch ID'],['centre','Centre'],['project','Project'],['start','Start date'],['end','Planned end'],['seats','Batch size'],['enrolled','Enrolled'],['active','Active'],['completed','Completed'],['dropped','Dropped out'],['sessions','Sessions completed'],['attendance','Attendance'],['status','Batch status',true]])
+const appearances=cols([['name','Candidate name'],['candidate','Candidate ID'],['batch','Batch'],['centre','Centre'],['date','Appearance date'],['employer','Employer'],['role','Role'],['outcome','Outcome',true],['income','Income'],['reason','Rejection reason'],['next','Next step']])
+const followups=cols([['name','Candidate name'],['candidate','Candidate ID'],['batch','Batch'],['milestone','Milestone'],['due','Due date'],['date','Recorded date'],['status','Employment status',true],['same','Same employer'],['income','Current income'],['reason','Reason for leaving'],['next','Next step']])
+const batches=cols([['id','Batch ID'],['label','Batch'],['legacy','Legacy batch ID'],['centre','Centre'],['project','Project'],['start','Start date'],['end','Planned end'],['seats','Batch size'],['enrolled','Enrolled'],['active','Active'],['completed','Completed'],['dropped','Dropped out'],['sessions','Sessions completed'],['attendance','Attendance'],['status','Batch status',true]])
 const comparisons=cols([['id','Batch ID'],['centre','Centre'],['project','Project'],['completion','Training completion'],['placement','Placed'],['retention','Retained'],['status','Batch status',true]])
 const employers=cols([['id','Employer ID'],['name','Company'],['location','Location'],['status','Manual status',true],['auto','Automated status',true],['engagement','Last engagement'],['days','Days since engagement'],['roles','Current roles'],['vacancies','Open positions'],['access','Accessibility considerations'],['mapped','Candidates mapped'],['interviews','Interviews'],['joinings','Verified joinings'],['quality','Verification',true],['next','Next action']])
 const miss='Missing data'
@@ -63,7 +64,7 @@ export function personRecords(people:Participant[],scope:Scope,store:Store,open:
       const nextMilestone=milestone??(p.joining?MILESTONES.find(n=>['Missing data','Not yet due','Unreachable','Unverified'].includes(retention(p,n,at))):undefined)
       Object.assign(values,{employer:store.employers.find(e=>e.id===p.employer)?.name??'—',role:p.role||'—',interview:p.interview||'—',result:p.interviewResult||'—',offer:happened(p.offer,at)?'Received · '+p.offer:'Pending',joining:happened(p.joining,at)?p.joining:'—',verify:happened(p.verified,at)?'Verified':happened(p.joining,at)?'Unverified':'Not yet due',suitability:happened(p.joining,at)?suitability(p):'Not yet due',latest:rowStatus,next:p.nextFollow||'—',milestone:nextMilestone?nextMilestone+' months · '+month(p.joining,nextMilestone):'—'})
     }
-    return {id:p.key,status:rowStatus,searchValues:candidateAliases(p),values,open:()=>open({kind:'person',id:p.key})}
+    return {id:p.key,filterValues:{batch:p.batch,project:p.project},status:rowStatus,searchValues:candidateAliases(p),values,open:()=>open({kind:'person',id:p.key})}
   })
   return {columns,rows}
 }
@@ -87,14 +88,14 @@ export function mobilisationRecords(people:Participant[],scope:Scope,store:Store
 export function batchRecords(items:Batch[],s:Scope,open:Open,compare=false){
   return {columns:compare?comparisons:batches,rows:[...items].sort((a,b)=>b.start.localeCompare(a.start)).map((b):RecordRow=>{
     const summary=batchSummary(b,s)
-    const values:RecordRow['values']={id:b.id,centre:b.centre,project:b.project,start:b.start,end:b.end,seats:b.seats,enrolled:summary.rows.length,active:summary.active,completed:summary.completed,dropped:summary.dropped,sessions:summary.sessions+' / '+b.sessions.length,attendance:valueText(summary.attendance,'%'),status:summary.status}
+    const values:RecordRow['values']={id:b.id,label:batchLabel(b),legacy:b.id.startsWith('BT-')?b.id:'—',centre:b.centre,project:b.project,start:b.start,end:b.end,seats:b.seats,enrolled:summary.rows.length,active:summary.active,completed:summary.completed,dropped:summary.dropped,sessions:summary.sessions+' / '+b.sessions.length,attendance:valueText(summary.attendance,'%'),status:summary.status}
     if(compare){
       const registered=summary.rows.length
       const placed=summary.rows.filter(p=>happened(p.verified,s.at)).length
       const retained=summary.rows.filter(p=>retention(p,12,s.at)==='Same employer'||retention(p,12,s.at)==='Different employer').length
       Object.assign(values,{completion:registered?valueText(100*summary.completed/registered,'%')+' · '+summary.completed+'/'+registered:'—',placement:placed,retention:retained})
     }
-    return {id:b.id,status:summary.status,values,open:()=>open({kind:'batch',id:b.id})}
+    return {id:b.id,filterValues:{project:b.project},status:summary.status,values,open:()=>open({kind:'batch',id:b.id})}
   })}
 }
 export function placementAttemptRecords(scope:Scope,store:Store,open:Open){
@@ -102,7 +103,7 @@ export function placementAttemptRecords(scope:Scope,store:Store,open:Open){
   const rows=scope.placementAttempts.slice().sort((a,b)=>b.date.localeCompare(a.date)).flatMap(a=>{
     const person=people.get(a.candidateKey)
     if(!person||!hasEnrollment(person))return []
-    return [{id:a.id,status:a.outcome,searchValues:candidateAliases(person),values:{candidate:candidateNumber(person)||'—',batch:a.batch,centre:a.centre,date:a.date,employer:store.employers.find(e=>e.id===a.employerId)?.name??'—',role:a.role,outcome:a.outcome,income:a.income?'₹'+a.income.toLocaleString('en-IN'):'—',reason:a.rejectionReason||'—',next:a.nextStep},open:()=>open({kind:'person',id:a.candidateKey})}]
+    return [{id:a.id,filterValues:{batch:a.batch,project:person.project},status:a.outcome,searchValues:candidateAliases(person),values:{name:person.name,candidate:candidateNumber(person)||'—',batch:a.batch,centre:a.centre,date:a.date,employer:store.employers.find(e=>e.id===a.employerId)?.name??'—',role:a.role,outcome:a.outcome,income:a.income?'₹'+a.income.toLocaleString('en-IN'):'—',reason:a.rejectionReason||'—',next:a.nextStep},open:()=>open({kind:'person',id:a.candidateKey})}]
   })
   return {columns:appearances,rows}
 }
@@ -114,7 +115,7 @@ export function followupRecords(scope:Scope,open:Open){
       const f=p.followups[milestone], due=month(start,milestone)
       if(!f&&due>scope.at)return []
       const state=f?.state??'Missing data'
-      return [{id:p.key+'-'+milestone,status:state,searchValues:candidateAliases(p),values:{candidate:candidateNumber(p)||'—',batch:p.batch||'—',milestone:milestone+' months',due,date:f?.date??'—',status:state,same:f?.sameEmployer??(state==='Same employer'?'Yes':state==='Different employer'?'No':'—'),income:f?.currentIncome?'₹'+f.currentIncome.toLocaleString('en-IN'):'—',reason:f?.reasonLeaving||f?.note||'—',next:f?.nextStep||p.nextFollow||'—'},open:()=>open({kind:'person',id:p.key})}]
+      return [{id:p.key+'-'+milestone,filterValues:{batch:p.batch,project:p.project},status:state,searchValues:candidateAliases(p),values:{name:p.name,candidate:candidateNumber(p)||'—',batch:p.batch||'—',milestone:milestone+' months',due,date:f?.date??'—',status:state,same:f?.sameEmployer??(state==='Same employer'?'Yes':state==='Different employer'?'No':'—'),income:f?.currentIncome?'₹'+f.currentIncome.toLocaleString('en-IN'):'—',reason:f?.reasonLeaving||f?.note||'—',next:f?.nextStep||p.nextFollow||'—'},open:()=>open({kind:'person',id:p.key})}]
     })
   })
   return {columns:followups,rows:rows.sort((a,b)=>String(b.values.due).localeCompare(String(a.values.due)))}

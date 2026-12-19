@@ -106,7 +106,7 @@ export function openWorkflowForm(store:Store,scope:Scope,kind:Exclude<WorkflowKi
     }else if(kind==='batch'){
       const batch=byBatch(store,ref.id)
       values={centre:batch.centre,project:batch.project,start:batch.start,end:batch.end,seats:String(batch.seats)}
-      action=formAction(original,(s,sc,v)=>[text('batchId','Batch ID',batch.id),...original.fields(s,sc,v)])
+      action=formAction(original,(s,sc,v)=>[text('batchId','Batch ID',batch.id),...original.fields(s,sc,v).filter(field=>field.key!=='generatedBatchId')])
     }else if(kind==='completion'){
       const detail=saved??unavailable()
       const batch=byBatch(store,detail.values.record)

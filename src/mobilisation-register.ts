@@ -97,13 +97,13 @@ export function reviseRegister(current:Store,state:RegisterState,command:Command
       const limit=candidate.registered&&candidate.registered<today.date?{date:candidate.registered,label:'Registration date'}:today
       checkMobilisationDate('date','Assigned date',values.date,{max:limit})
     }
-    const details={...(previous.outreach??outreachDetails(candidate)),contacted:values.date,education:values.education,district:values.district,
+    const details={...(previous.outreach??outreachDetails(candidate)),name:values.name??(previous.outreach?.name??candidate.name),phone:values.phone??(previous.outreach?.phone??candidate.phone),contacted:values.date,education:values.education,district:values.district,
       gender:values.gender,disability:values.disability,source:values.source,mobiliser:values.mobiliser,duplicate:values.duplicate==='Yes'}
     const checks={...candidate.checks}
     if(values.documents==='Verified')checks['Documents verified'] ||= today.date
     else delete checks['Documents verified']
     const {name,phone,education,district,gender,disability,...shared}=outreachDetails({...candidate,...details})
-    updated={...candidate,...shared,checks,...(!candidate.registered?{education,district,gender,disability}:{}),quality:values.documents==='Verified'?'Verified':candidate.quality==='Missing data'?'Missing data':'Partially verified'}
+    updated={...candidate,...shared,checks,...(!candidate.registered?{name,phone,education,district,gender,disability}:{}),quality:values.documents==='Verified'?'Verified':candidate.quality==='Missing data'?'Missing data':'Partially verified'}
     let followups=previous.followups
     if(values.contactOutcome||values.contactDate||values.next||values.note){
       if(!CONTACT_OUTCOMES.some(outcome=>outcome===values.contactOutcome))throw new FieldError('contactOutcome','Choose a contact response before saving the contact date, follow-up date or notes.')
