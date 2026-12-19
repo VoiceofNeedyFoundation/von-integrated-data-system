@@ -1,8 +1,10 @@
+import {batchLabel} from './batch-display'
 import {candidateNumber} from './registration'
 import {useState} from 'react'
 import type {FormEvent} from 'react'
 import type {AttendanceMark,AttendanceSheet,Batch,Store} from './data'
 import {DROPOUT} from './data'
+import {RecordLookup} from './record-lookup'
 import {FormFooter} from './components'
 import {useLanguage} from './i18n'
 import {useSave} from './save'
@@ -60,8 +62,8 @@ export function AttendanceForm({store,batches,initialBatch='',initialSheet,close
     })
   }
   return <form className="action-form" onSubmit={submit} aria-busy={saving}>
-    <fieldset className="action-fields" disabled={saving}>
-      <label className="form-field">{tx('Batch ID')} *<select required disabled={Boolean(initialSheet)} name="batch" value={batchId} onChange={event=>load(event.target.value,'')}><option value="">{tx('Select an option')}</option>{batches.map(item=><option key={item.id} value={item.id}>{item.id} · {tx(item.centre)}</option>)}</select></label>
+    <input type="hidden" name="attendanceMarks" value={JSON.stringify(marks)}/><fieldset className="action-fields" disabled={saving}>
+      <label className="form-field">{tx('Batch ID')} *<RecordLookup name="batch" label="Batch" value={batchId} options={batches.map(batch=>({value:batch.id,label:batchLabel(batch)+' · '+batch.id}))} onChange={value=>{setBatchId(value);setSelectedDay('');setMarks({})}} disabled={Boolean(initialSheet)}/></label>
       <label className="form-field">{tx('Training day')} *<select required disabled={Boolean(initialSheet)} name="trainingDay" value={selectedDay} onChange={event=>load(batchId,event.target.value)}><option value="">{tx(batch?'Select an option':'Select a batch first')}</option>{Array.from({length:45},(_,i)=><option key={i+1} value={i+1}>{tx('Day {day}').replace('{day}',String(i+1))}</option>)}<option value="holiday">{tx('Holiday')}</option></select></label>
       <label className="form-field">{tx('Date')} *<input required readOnly={initialSheet?.day===null} name="date" type="date" value={date} max={localToday()} onChange={event=>{setDate(event.target.value);setError('')}}/></label>
       {batch&&trainingDay&&<section className="attendance-roster">

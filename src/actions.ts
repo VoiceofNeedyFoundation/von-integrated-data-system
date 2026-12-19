@@ -1,3 +1,4 @@
+import {batchLabel,nextBatchId} from './batch-display.ts'
 import {FieldError,checkMobilisationDate,checkRegistrationCandidate,indiaDate,noReadyCandidates,readyForRegistration,todayBoundary,validCalendarDate} from './mobilisation-rules.ts'
 import {candidateAliases,candidateNumber,hasEnrollment,mobilisationId,nextCandidateId,nextRegistrationId,waitingForEnrollment} from './registration.ts'
 import {localToday} from './training.ts'
@@ -15,7 +16,7 @@ const entry=(key:string,label:string,optional=false,value?:string):FormField=>({
 const date=(key='date',label='Date',value=AS_OF,optional=false):FormField=>({key,label,type:'date',value,optional})
 const number=(key:string,label:string,min:number,max:number,value?:string):FormField=>({key,label,type:'number',min,max,value})
 const note=(label='Notes',optional=true):FormField=>({key:'note',label,type:'textarea',optional})
-const batchOptions=(s:Store,centre?:string)=>s.batches.filter(batch=>!centre||batch.centre===centre).reverse().map(b=>({value:b.id,label:b.id+' · '+b.centre}))
+const batchOptions=(s:Store,centre?:string)=>s.batches.filter(batch=>!centre||batch.centre===centre).reverse().map(b=>({value:b.id,label:batchLabel(b)+' · '+b.id}))
 const peopleOptions=(s:Scope,number=(p:Participant)=>candidateNumber(p)||p.registration?.registrationId||mobilisationId(p))=>s.people.slice().reverse().map(p=>({value:p.key,label:[p.name||'Demo candidate',number(p)].filter(Boolean).join(' · ')}))
 const mobilisedPerson=(number:string,date:string)=>({...newPerson('',date),mobilisationId:number})
 export const hasPlacement=(s:Store,p:Participant)=>s.placementAttempts.some(attempt=>attempt.candidateKey===p.key)
@@ -119,7 +120,11 @@ const registerCandidate=person('Register candidate',(s,_scope,v)=>{
   ]
   const registration=candidate?.registration
   const previous=registration?{...registration,dob:registration.dateOfBirth,declaration:'Yes',gender:candidate?.gender,disability:candidate?.disability,education:candidate?.education,district:candidate?.district}:undefined
-  return fields.map(field=>(field.value!==undefined&&field.key!=='dob')||!previous?field:{...field,value:previous[field.key as keyof typeof previous]})
+  return fields.map(field=>{
+    const filled=(field.value!==undefined&&field.key!=='dob')||!previous?field:{...field,value:previous[field.key as keyof typeof previous]}
+    if(['name','phone','gender','disability','district','education'].includes(field.key)){const value=candidate?.[field.key as 'name'|'phone'|'gender'|'disability'|'district'|'education']??'';return {...filled,readOnly:Boolean(value),value}}
+    return filled
+  })
 },(p,v,s)=>{
   if(!p.registered)checkRegistrationCandidate(p)
   if(v.rulesAcknowledged!=='Yes')throw new FieldError('rulesAcknowledged','Confirm that the rules were explained and acknowledged by selecting Yes.')
@@ -217,9 +222,9 @@ export const ACTIONS:Record<Page,Action[]>={
       if(!incoming.length)throw new FieldError('csv','All Mobilisation IDs in this file already exist. Remove those rows or use the existing candidate records.')
       return {...s,people:[...s.people,...incoming]}
     }},
-    {title:'Add candidate',fields:fieldList(entry('name','Candidate name'),entry('phone','Phone number'),selection('mobiliser','Mobiliser',MOBILISERS),{...date('date','Assigned date',indiaDate()),max:indiaDate(),hint:'Choose today or an earlier date.'},selection('education','Education',EDUCATION)),apply:(s,v)=>{
+    {title:'Add candidate',fields:fieldList({...entry('name','Candidate name'),section:'Candidate details'},entry('phone','Phone number'),selection('district','District',DISTRICTS),selection('mobiliser','Mobiliser',MOBILISERS),{...date('date','Assigned date',indiaDate()),max:indiaDate(),hint:'Choose today or an earlier date.'},selection('education','Education',EDUCATION,true),selection('gender','Gender',GENDERS,true),selection('disability','Type of disability',DISABILITIES,true)),apply:(s,v)=>{
       if(!/^\+?[0-9 ()-]{8,15}$/.test(v.phone))throw new FieldError('phone','Phone number ({value}) is invalid. Enter 8 to 15 phone characters, with an optional leading +.',{value:v.phone})
-      const candidate={...mobilisedPerson(id('C'),v.date),name:v.name,phone:v.phone,source:'Telecalling',education:v.education,mobiliser:v.mobiliser,events:[event('Candidate added',v.date,'Assigned to '+v.mobiliser)]}
+      const candidate={...mobilisedPerson(id('C'),v.date),name:v.name,phone:v.phone,source:'Telecalling',...(v.education?{education:v.education}:{}),...(v.district?{district:v.district}:{}),...(v.gender?{gender:v.gender}:{}),...(v.disability?{disability:v.disability}:{}),mobiliser:v.mobiliser,events:[event('Candidate added',v.date,'Assigned to '+v.mobiliser)]}
       return {...s,people:[...s.people,candidate]}
     }},
     person('Record contact response',fieldList(selection('contactOutcome','Candidate response',CONTACT_OUTCOMES),date(),date('next','Next follow-up date',day(AS_OF,3),true),note('Call notes')), (p,v)=>{
@@ -235,9 +240,10 @@ export const ACTIONS:Record<Page,Action[]>={
     person('Mark possible duplicate',fieldList(selection('flag','Duplicate review status',['Possible duplicate','Review cleared']),note('Reason',false)),(_p,v)=>({duplicate:v.flag==='Possible duplicate'}))
   ],
   Training:[
-    {title:'Create batch',fields:fieldList(selection('centre','Centre',CENTRES),selection('project','Project',PROJECTS),date('start','Start date'),date('end','Planned end date',day(AS_OF,44)),number('seats','Batch size',1,200,'25')),apply:(s,v)=>{
+    {title:'Create batch',fields:(s,_scope,v)=>[selection('centre','Centre',CENTRES),selection('project','Project',PROJECTS),date('start','Start date'),{...entry('generatedBatchId','Batch ID',true,nextBatchId(s.batches,v.centre,v.start??AS_OF)),readOnly:true,hint:'Generated from centre and start date when saved.'},date('end','Planned end date',day(AS_OF,44)),number('seats','Batch size',1,200,'25')],apply:(s,v)=>{
       if(v.end<v.start)fail('The planned end date must be on or after the start date.')
-      const batchId=id('BT')
+      const batchId=nextBatchId(s.batches,v.centre,v.start)
+      if(!batchId)fail('Choose a centre and start date.')
       const sessions=sessionsForBatch(batchId,v.start)
       return {...s,batches:[...s.batches,{id:batchId,centre:v.centre,project:v.project,start:v.start,end:v.end,seats:Number(v.seats),sessions,events:[event('Batch created')]}]}
     }},

@@ -3,10 +3,11 @@ import {droppedOutAt,localToday} from './training'
 import {Component, Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react'
 import type {ReactNode} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Bar,BarChart,CartesianGrid,Legend,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts'
+import {Bar,BarChart,CartesianGrid,LabelList,Line,LineChart,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts'
 import {Activity, ArrowRight, Bell, BriefcaseBusiness, Building2, CalendarDays, ChevronDown, ChevronRight, CircleCheck, CircleHelp, ClipboardCheck, Clock3, Database, Download, Filter, FlaskConical, GraduationCap, LayoutDashboard, Menu, PanelLeftClose, PanelLeftOpen, Plus, RotateCcw, ShieldCheck, Target, TrendingUp, UserCheck, UserRound, UsersRound, X} from 'lucide-react'
 import '@fontsource-variable/dm-sans'
 import {ASSESSMENT_ENABLED,isPageEnabled,landingPage,resolvePage} from './features'
+import {chartColours} from './components'
 import {AuthGate} from './auth/AuthGate'
 import {useAuth} from './auth/context'
 import {UserIdentity} from './auth/UserIdentity'
@@ -21,12 +22,12 @@ import {analytics,dataQuality,journeyStats,tasks} from './analytics'
 import type {Selection} from './analytics'
 import {ACTIONS,formFields,quickAction} from './actions'
 import type {Action} from './actions'
-import {ActionForm,BarPanel,Drawer,Empty,FormFooter,MetricCard,Panel,RetentionPanel,Table,TrendPanel,integer} from './components'
+import {ActionForm,BackButton,BarPanel,Drawer,Empty,FormFooter,MetricCard,Panel,RetentionPanel,Table,TrendPanel,integer} from './components'
 import {BatchDetail,EmployerDetail,ParticipantDetail,QualityIntro,batchRecords,employerRecords,followupRecords,personRecords,placementAttemptRecords} from './records'
 import type {Detail} from './records'
 import {LanguageProvider, savedMessage, translate, useLanguage} from './i18n'
 import type {Language} from './i18n'
-import {CandidateRecordForm,MobilisationTables} from './mobilisation-tables'
+import {CandidateRecordForm,CandidateRegister,MobilisationTables} from './mobilisation-tables'
 import type {CandidateEditor} from './mobilisation-tables'
 import {registrationAction} from './mobilisation-register'
 import {dataSource,sourceMode} from './data-source'
@@ -44,7 +45,7 @@ const icons=[LayoutDashboard,UsersRound,GraduationCap,ClipboardCheck,UserCheck,B
 const metricIcons=[UsersRound,UserRound,Target,GraduationCap,ClipboardCheck,ShieldCheck,BriefcaseBusiness,TrendingUp]
 const metricColours=['indigo','teal','amber','brick','indigo','teal','brick','amber']
 const titles:Record<Page,string>={
-  Overview:'Program overview',Mobilisation:'Mobilisation & registration',Training:'Training',Assessment:'Assessment','Employment Readiness':'Employment readiness','Placement & Retention':'Placement & follow-up',Employers:'Employers'
+  Overview:'Overview',Mobilisation:'Mobilisation & Registration',Training:'Training',Assessment:'Assessment','Employment Readiness':'Employment Readiness','Placement & Retention':'Placement & Retention',Employers:'Employers'
 }
 const descriptions:Record<Page,string>={
   Overview:'Track the candidate journey from first contact to sustained employment.',
@@ -95,34 +96,34 @@ function Sidebar({page,go,open,close,about,tx,collapsed,toggle}:{page:Page;go:(p
     <div className="nav-caption">{tx('WORKSPACE')}</div>
     <nav aria-label="Program sections">{PAGES.map((p,i)=>{
       const Icon=icons[i], label=`${i+1}. ${tx(pageLabel(p))}`
-      const content=<><Icon size={18}/><span>{label}</span>{p===page&&<i/>}</>
+      const content=<><Icon size={18}/><span>{label}</span>{p==='Assessment'&&<small className="coming-soon">{tx('Coming soon')}</small>}{p===page&&<i/>}</>
       return pageBlocked(p)
-        ? <button key={p} type="button" className="nav-unavailable" aria-disabled="true" aria-label={label} title={collapsed?label:undefined} onClick={()=>go(p)}>{content}</button>
+        ? <button key={p} type="button" className="nav-unavailable" aria-disabled="true" aria-label={label} title={collapsed?label:undefined} onClick={p==='Assessment'?undefined:()=>go(p)}>{content}</button>
         : <a key={p} href={'#'+slug(p)} aria-label={label} title={collapsed?label:undefined} aria-current={p===page?'page':undefined} onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();go(p)}}}>{content}</a>
     })}</nav>
     <div className="sidebar-foot"><button onClick={about}><CircleHelp size={17}/> <span>{tx('About this workspace')}</span></button><button className="sidebar-collapse" aria-label={tx(collapsed?'Expand navigation':'Collapse navigation')} title={tx(collapsed?'Expand navigation':'Collapse navigation')} onClick={toggle}>{collapsed?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}<span>{tx(collapsed?'Expand navigation':'Collapse navigation')}</span></button></div>
   </aside></>
 }
 function FiltersBar({filters,set,store,pick,clear,tx,page}:{filters:Filters;set:(f:Filters)=>void;store:Store;pick?:Selection;clear:()=>void;tx:(s:string)=>string;page:Page}){
-  const visible:(keyof Filters)[]=page==='Assessment'?['fy','centre','batch','project','assessmentType']:page==='Mobilisation'?['fy','centre','batch','project','mobiliser']:['fy','centre','batch','project']
+  const visible:(keyof Filters)[]=['fy','centre']
   const selector=(key:keyof Filters)=>{
     const options=key==='batch'?store.batches.filter(b=>!filters.centre||b.centre===filters.centre).map(b=>b.id).reverse():filterOptions[key]??[]
     const label=filterLabels[key]??''
     const all=key==='fy'?'All financial years':key==='project'?'All projects':key==='mobiliser'?'All mobilisers':key==='assessmentType'?'All assessment types':'All '+(key==='batch'?'batches':key==='centre'?'centres':key==='status'?'statuses':'options')
     return <label key={key} className="select-control filter-select"><span className="sr-only">{tx(label)}</span><div><select aria-label={label} value={filters[key]} onChange={e=>{const value=e.target.value;set({...filters,[key]:value,...(key==='centre'&&filters.batch&&value&&!store.batches.some(b=>b.id===filters.batch&&b.centre===value)?{batch:''}:{})})}}><option value="">{tx(all)}</option>{options.map(o=><option value={o} key={o}>{key==='fy'?'FY '+o:o}</option>)}</select><ChevronDown size={14}/></div></label>
   }
-  const keys=visible.filter(k=>Boolean(filters[k]))
+  const keys=visible.filter(k=>Boolean(filters[k])&&(k!=='fy'||filters.fy!=='2026–27'))
   return <div className="filter-container">
-    <div className="filter-inner"><span className="filter-prefix"><Filter size={16}/> {tx('Filters')}</span>
+    <div className="filter-inner">
       {visible.map(selector)}
     </div>
-    {keys.length>0&&<div className="chips"><span>{tx('Active filters')}</span>{keys.map(k=><button key={k} onClick={()=>set({...filters,[k]:''})}>{k==='fy'?'FY '+filters[k]:filters[k]} <X size={13}/></button>)}<button className="clear-link" onClick={clear}>{tx('Clear all')}</button></div>}
+    {keys.length>0&&<div className="chips">{keys.map(k=><button key={k} onClick={()=>set({...filters,[k]:''})}>{k==='fy'?'FY '+filters[k]:filters[k]} <X size={13}/></button>)}<button className="clear-link" onClick={clear}>{tx('Clear all')}</button></div>}
   </div>
 }
 function Hero({page,tx,children}:{page:Page;children?:ReactNode;tx:(s:string)=>string}){
   return <div className={'page-intro '+(page==='Overview'?'overview-intro':'')}><div><h1>{pageNumber(page)}. {tx(titles[page])}</h1></div>{children}</div>
 }
-const stageColours=['#006a9d','#0086c4','#009fe3','#56c9f2','#f79ac6','#f75ca8','#d83f8a','#a92d6b']
+const stageColours=['#005a86','#007e9c','#3c6f27','#6554a4','#4b5965','#a45300','#005a86','#6554a4']
 function JourneyPanel({scope,select,title,page}:{scope:Scope;select:(s:Selection)=>void;title:string;page:string}){
   const {tx}=useLanguage()
   const values:(number|null)[]=journeyStats(scope).map((value,i)=>!ASSESSMENT_ENABLED&&STAGES[i]==='Assessed'?null:value)
@@ -167,7 +168,7 @@ function MobiliserTargets({title,scope,canEdit,start,tx}:{title:string;scope:Sco
   const rows=Array.from({length:12},(_,index)=>{const date=new Date(Date.UTC(startYear,3+index,1)).toISOString().slice(0,7);const people=scope.people.filter(p=>p.contacted.startsWith(date));return {date,target:people.length,responded:people.filter(p=>Boolean(p.contactOutcome)||p.response!=='Pending').length,ready:people.filter(p=>Boolean(p.registered)||(p.response==='Interested'&&p.eligibility==='Eligible'&&Boolean(p.checks['Documents verified']))).length,registered:people.filter(p=>Boolean(p.registered)).length}})
   return <Panel title={title} description="Financial-year target-list progress" className="mobiliser-targets">
     <div className="mobiliser-target-head monthly"><span>{tx('Month')}</span><span>{tx('Target')}</span><span>{tx('Responses')}</span><span>{tx('Ready')}</span><span>{tx('Registered')}</span><span>{tx('Progress')}</span></div>
-    {rows.map(row=><div className="mobiliser-target-row monthly" key={row.date}><strong>{niceMonth(row.date+'-01')}</strong><span>{integer(row.target)}</span><span>{integer(row.responded)}</span><span>{integer(row.ready)}</span><span>{integer(row.registered)}</span><span className="target-progress"><i style={{width:(row.target?100*row.responded/row.target:0)+'%'}}/><small>{row.target?Math.round(100*row.responded/row.target):0}%</small></span></div>)}
+    {rows.map(row=>row.date>(scope.at<AS_OF?scope.at:AS_OF).slice(0,7)?<div className="mobiliser-target-row monthly" key={row.date}><strong>{niceMonth(row.date+'-01')}</strong>{Array.from({length:5},(_,i)=><span key={i}>–</span>)}</div>:<div className="mobiliser-target-row monthly" key={row.date}><strong>{niceMonth(row.date+'-01')}</strong><span>{integer(row.target)}</span><span>{integer(row.responded)}</span><span>{integer(row.ready)}</span><span>{integer(row.registered)}</span><span className="target-progress"><span className="target-track"><i style={{width:(row.target?100*row.responded/row.target:0)+'%'}}/></span><small>{row.target?Math.round(100*row.responded/row.target):0}%</small></span></div>)}
   </Panel>
 }
 function ProfileInstrument({scope,start,canEdit}:{scope:Scope;start:(action:Action,defaults?:Record<string,string>)=>void;canEdit:boolean}){
@@ -192,8 +193,8 @@ function AttendanceByDay({scope,action}:{scope:Scope;action?:ReactNode}){
   const daily=Array.from({length:45},(_,index)=>({day:index+1,rates:Object.fromEntries(cohorts.map(key=>[key,rate(key,index+1,index+1)]))}))
   const data=Array.from({length:9},(_,index)=>({week:tx('Week {week}').replace('{week}',String(index+1)),...Object.fromEntries(cohorts.map(key=>[key,rate(key,index*5+1,index*5+5)]))}))
   const showRate=(value:number|null)=>value===null?'—':Math.round(value)+'%'
-  const colours=['#009fe3','#f75ca8','#006a9d','#a92d6b','#56c9f2']
-  return <Panel title={numbered('Training',6,'Weekly attendance by batch')} className="attendance-days" extra={action}><div className="chart-frame wide-chart"><ResponsiveContainer width="100%" height={300} minWidth={720}><BarChart data={data} margin={{top:10,right:18,left:-6,bottom:10}}><CartesianGrid vertical={false} stroke="#dff4fc"/><XAxis dataKey="week" tick={{fontSize:14,fill:'#3c6174'}}/><YAxis domain={[0,100]} tickFormatter={value=>value+'%'} tick={{fontSize:14,fill:'#3c6174'}}/><Tooltip formatter={value=>Math.round(Number(value))+'%'}/><Legend/>{cohorts.map((key,index)=><Bar key={key} dataKey={key} fill={colours[index%colours.length]} radius={[4,4,0,0]} maxBarSize={22} isAnimationActive={false}/>)}</BarChart></ResponsiveContainer></div><details className="attendance-details"><summary>View daily attendance table</summary><div className="scroll-table"><table><thead><tr><th>Training day</th><th>Overall</th>{visible.map(b=><th key={b.id}>{b.id}</th>)}</tr></thead><tbody>{daily.map(row=><tr key={row.day}><td>{tx('Day {day}').replace('{day}',String(row.day))}</td><td>{showRate(row.rates.Overall)}</td>{visible.map(b=><td key={b.id}>{showRate(row.rates[b.id])}</td>)}</tr>)}</tbody></table></div></details></Panel>
+  const colours=chartColours
+  return <Panel title={numbered('Training',6,'Weekly attendance by batch')} className="attendance-days" extra={action}><div className="chart-frame wide-chart"><ResponsiveContainer width="100%" height={300} minWidth={720}><LineChart data={data} margin={{top:16,right:170,left:-6,bottom:10}}><CartesianGrid vertical={false} stroke="#dff4fc"/><XAxis dataKey="week" tick={{fontSize:14,fill:'#3c6174'}}/><YAxis domain={[0,100]} tickFormatter={value=>value+'%'} tick={{fontSize:14,fill:'#3c6174'}}/><Tooltip formatter={value=>Math.round(Number(value))+'%'}/>{cohorts.map((key,index)=><Line key={key} dataKey={key} stroke={colours[index%colours.length]} strokeWidth={2} strokeDasharray={index?String(index*2)+' 3':undefined} connectNulls={false} isAnimationActive={false}><LabelList content={props=>{const last=data.findLastIndex(row=>row[key as keyof typeof row]!==null);return props.index===last?<text x={Number(props.x)+8} y={Number(props.y)+index*3} fill={colours[index%colours.length]} fontSize={12}>{key}</text>:null}}/></Line>)}</LineChart></ResponsiveContainer></div><details className="attendance-details"><summary>View daily attendance table</summary><div className="scroll-table"><table><thead><tr><th>Training day</th><th>Overall</th>{visible.map(b=><th key={b.id}>{b.id}</th>)}</tr></thead><tbody>{daily.map(row=><tr key={row.day}><td>{tx('Day {day}').replace('{day}',String(row.day))}</td><td>{showRate(row.rates.Overall)}</td>{visible.map(b=><td key={b.id}>{showRate(row.rates[b.id])}</td>)}</tr>)}</tbody></table></div></details></Panel>
 }
 function TrainingOperations({scope}:{scope:Scope}){
   const [page,setPage]=useState(0)
@@ -233,7 +234,7 @@ function MoreInsights({title='More insights',children}:{title?:string;detail:str
   const {tx}=useLanguage()
   return <details className="more-insights"><summary><span><strong>{tx(title)}</strong></span><span>{tx('View')} <ChevronDown size={16}/></span></summary><div className="more-insights-content">{children}</div></details>
 }
-type Overlay={kind:'workflow';workflow:WorkflowKind;ref?:RecordRef;saved?:SavedDetails;source?:RegisterEntry}|{kind:'candidate-record';editor:CandidateEditor}|{kind:'attendance';batch?:string}|{kind:'detail';detail:Detail}|{kind:'form';action:Action;defaults?:Record<string,string>}|{kind:'metric';index:number}|{kind:'task';name:string}|{kind:'quality';name:string}|{kind:'queue'|'about'|'report'}
+type Overlay={kind:'workflow';workflow:WorkflowKind;ref?:RecordRef;saved?:SavedDetails;source?:RegisterEntry}|{kind:'candidate-record';editor:CandidateEditor}|{kind:'attendance';batch?:string}|{kind:'detail';detail:Detail}|{kind:'form';action:Action;defaults?:Record<string,string>}|{kind:'metric';index:number}|{kind:'task';name:string}|{kind:'quality';name:string}|{kind:'queue'|'about'|'report'|'activity'}
 const actionDescription:Partial<Record<Page,string>>={Mobilisation:'Candidate mobilisation and registration records',Training:'Batches',Assessment:'Candidate assessments','Employment Readiness':'Candidate readiness','Placement & Retention':'Placement and follow-up records',Employers:'Employer pipeline'}
 function Dashboard(){
   const auth=useAuth()
@@ -269,6 +270,7 @@ function Dashboard(){
   const noticeTimers=useRef(new Map<number,ReturnType<typeof setTimeout>>())
   const [tab,setTab]=useState<'analytics'|'records'>('analytics')
   const [readinessFilter,setReadinessFilter]=useState('')
+  const [activityPage,setActivityPage]=useState<'Mobilisation'|WorkflowPage>('Mobilisation')
   const tx=(value:string)=>translate(value,language)
   useEffect(()=>{document.documentElement.lang=language},[language])
   const canEditPage=(target:Page)=>!pageBlocked(target)&&canRoleEdit(role,target)
@@ -413,7 +415,7 @@ function Dashboard(){
       }else{
         const editor=openWorkflowForm(store,scope,workflow,ref,saved)
         title=editor.action.title
-        body=<ActionForm action={editor.action} store={store} scope={scope} defaults={editor.values} resetOnRecordChange={workflow==='readiness'&&!ref} close={close} commit={values=>{
+        body=<ActionForm submitLabel={ref?'Save changes':undefined} action={editor.action} store={store} scope={scope} defaults={editor.values} resetOnRecordChange={workflow==='readiness'&&!ref} close={close} commit={values=>{
           const fields=formFields(editor.action,store,scope,values)
           const readinessUpdate=workflow==='readiness'&&!ref
           const initial=readinessUpdate
@@ -427,7 +429,7 @@ function Dashboard(){
       }
     }else if(item.kind==='candidate-record'){
       const {editor}=item
-      title=editor.kind==='add'?'Add candidate':editor.kind==='import'?'Import mobilisation list':editor.kind==='register'?'Register candidate':editor.kind==='edit-registration'?'Edit registration':'Edit mobilisation record'
+      title=editor.kind==='add'?'Add candidate':editor.kind==='import'?'Import candidates':editor.kind==='register'?'Register candidate':editor.kind==='edit-registration'?'Edit registration':'Edit mobilisation record'
       body=<CandidateRecordForm editor={editor} store={store} scope={mobilisationScope} register={register} readOnly={!canEditPage('Mobilisation')} close={close} save={async command=>{
         if(workflowRevision===null||workflowRevision<0)throw Error('The register could not be opened.')
         const next=await dataSource.saveCandidate(store,register,command,workflowRevision)
@@ -468,9 +470,10 @@ function Dashboard(){
     }else{
       title='About this workspace';body=<div className="about-copy"><p>Livelihood IDS is a demonstration of the Voice of Needy Foundation candidate journey and programme operations. Every candidate, employer, score and salary shown is fictional.</p><p>Filters use first-contact cohorts and a reporting cutoff. Retention keeps every candidate who joined and is due at a milestone, including unreachable or unverified candidates. All edits are kept in this session and reset on reload.</p><p>Role previews adjust action priorities and which records you can edit.</p></div>
     }
+    if(item.kind==='activity'){title=tx('Activity log');body=<><label className="form-field">{tx('Workspace')}<select value={activityPage} onChange={e=>setActivityPage(e.target.value as typeof activityPage)}>{(['Mobilisation','Training','Employment Readiness','Placement & Retention','Employers'] as const).filter(p=>isPageEnabled(p,sourceMode)).map(p=><option key={p} value={p}>{tx(pageLabel(p))}</option>)}</select></label>{activityPage==='Mobilisation'?<CandidateRegister store={store} register={register} open={editor=>push({kind:'candidate-record',editor})} canEdit={canEditPage('Mobilisation')} notify={notify}/>:registerFor(activityPage)}</>}
     if(!body)body=<Empty title="Record unavailable" detail="Return to the records and choose another item."/>
     const key=item.kind+(item.kind==='detail'?item.detail.id:item.kind==='form'?item.action.title:item.kind==='task'||item.kind==='quality'?item.name:'')
-    return <Drawer key={key} title={title||'Record'} subtitle={subtitle} close={close} modal={item.kind==='form'||item.kind==='attendance'||item.kind==='candidate-record'||item.kind==='workflow'} notices={notificationRegion}>{overlay.length>1&&<button className="back-link" onClick={close}>‹ Back to previous view</button>}{body}</Drawer>
+    return <Drawer key={key} title={title||'Record'} subtitle={subtitle} close={close} modal={item.kind==='form'||item.kind==='attendance'||item.kind==='candidate-record'||item.kind==='workflow'} notices={notificationRegion}>{overlay.length>1&&<BackButton close={close}/>}{body}</Drawer>
   }
   if(workflowRevision===null)return <div className="loading-page" role="status"><Logo/><span className="spinner"/> {tx('Loading register…')}</div>
   return <LanguageProvider value={{language,tx}}><>
@@ -478,13 +481,14 @@ function Dashboard(){
     <div className={'app '+(navCollapsed?'nav-collapsed':'')}>
       <header className="topbar">
         <button className="icon-button hamburger" aria-label="Open menu" aria-controls="workspace-navigation" aria-expanded={mobile} onClick={()=>setMobile(true)}><Menu size={22}/></button>
+        <FiltersBar key={page+language} page={page} filters={filters} set={updateFilters} store={store} clear={()=>setFilters({...FILTERS,fy:'2026–27'})} tx={tx}/>
         <div className="top-actions">
           <span className="demo-pill"><FlaskConical size={14}/> {tx(auth?'Connected workspace':'Demo data')}</span>
+          <button className="icon-button" title={tx('Activity log')} aria-label={tx('Activity log')} onClick={()=>push({kind:'activity'})}><Clock3 size={18}/></button>
           <div className="language-toggle" role="group" aria-label="Language"><button aria-pressed={language==='en'} onClick={()=>setLanguage('en')}>EN</button><button aria-pressed={language==='kn'} onClick={()=>setLanguage('kn')}>ಕನ್ನಡ</button></div>
-          {auth?<UserIdentity/>:<label className="role"><span className="avatar">{role.split(' ').filter(word=>word!=='&').map(word=>word[0]).join('').slice(0,2)}</span><span className="role-text"><small>{tx('Viewing as')}</small><span>{tx(role)}</span></span><ChevronDown size={14}/><select aria-label={tx('Preview role')} value={role} onChange={e=>{const r=ROLES.find(r=>r===e.target.value);if(r&&r!==role){setRole(r);setOverlay([])}}}>{ROLES.map(r=><option key={r} value={r}>{tx(r)}</option>)}</select></label>}
+          {auth?<UserIdentity/>:<label className="role"><span className="avatar">{role.split(' ').filter(word=>word!=='&').map(word=>word[0]).join('').slice(0,2)}</span><span className="role-text"><small>{tx('Viewing as')}</small><span>{tx(role)}</span></span><ChevronDown size={14}/><select aria-label={tx('Preview role (demo only)')} value={role} onChange={e=>{const r=ROLES.find(r=>r===e.target.value);if(r&&r!==role){setRole(r);setOverlay([])}}}>{ROLES.map(r=><option key={r} value={r}>{tx(r)}</option>)}</select></label>}
         </div>
       </header>
-      <FiltersBar key={page+language} page={page} filters={filters} set={updateFilters} store={store} clear={()=>setFilters({...FILTERS,fy:'2026–27'})} tx={tx}/>
       <main id="main-content">
         {workflowRevision<0&&<p className="inline-error" role="alert">{tx('The register could not be opened.')}</p>}
         {auth&&<p className="drawer-explainer" role="status">{tx('Connected data is not available yet.')}</p>}
@@ -497,8 +501,8 @@ function Dashboard(){
         {page==='Assessment'&&<div className="warning"><CircleHelp size={19}/><div><strong>{tx('Assessment definition pending')}</strong><p>{tx('Agree comparable instruments and improvement thresholds before treating these results as official.')} {tx('The demo currently uses')} {store.threshold} {tx('points.')}</p></div>{canEdit&&<button className="button secondary" onClick={()=>start(actions[actions.length-1])}>{tx('Configure threshold')}</button>}</div>}
         <section className="metric-grid" aria-label={page+' key indicators'}>{numberedCards.map((m,i)=>{const Icon=metricIcons[i%8];const readinessKey=page==='Employment Readiness'?['profile','documents','resume','ready'][i]:'';return <MetricCard key={m.name} m={m} icon={<Icon size={17}/>} colour={metricColours[i%8]} page={page} simple={page==='Overview'} targetTotal={page==='Mobilisation'?scope.people.length:undefined} onClick={page==='Overview'?undefined:page==='Employment Readiness'?()=>setReadinessFilter(readinessKey):()=>push({kind:'metric',index:i})}/>})}</section>
         {page==='Overview'?<>
-          <div className="overview-journey-layout"><JourneyPanel title={numbered(page,5,'Candidate journey')} scope={scope} select={chartSelect} page={page}/><div className="demographic-stack">{charts.slice(2,4).map((spec,i)=><BarPanel key={spec.title} spec={{...spec,title:numbered(page,6+i,spec.title),unit:'%',rows:spec.rows.map(row=>({...row,second:row.value??0,value:scope.people.length?100*(row.value??0)/scope.people.length:0}))}} select={chartSelect} page={page}/>)}</div></div>
-          <MoreInsights title={tx('More candidate profile')} detail={tx('District and education views')}><div className="chart-grid">{charts.slice(4).map((spec,i)=><BarPanel key={spec.title} spec={{...spec,title:numbered(page,8+i,spec.title)}} select={chartSelect} page={page}/>)}</div></MoreInsights>
+          <JourneyPanel title={numbered(page,5,'Candidate journey')} scope={scope} select={chartSelect} page={page}/>
+          <section className="candidate-profile-band" aria-label={tx('Candidate profile')}>{charts.slice(2).map((spec,i)=><BarPanel key={spec.title} spec={{...spec,title:numbered(page,6+i,spec.title),...(i<2?{unit:'%',rows:spec.rows.map(row=>({...row,second:row.value??0,value:scope.people.length?100*(row.value??0)/scope.people.length:0}))}:{})}} select={chartSelect} page={page}/>)}</section>
           <TrendPanel title={numbered(page,10,'Monthly program activity')} scope={scope} select={chartSelect} page={page}/>
           <div className="chart-grid">{charts.slice(0,2).map((spec,i)=><BarPanel key={spec.title} spec={{...spec,title:numbered(page,11+i,spec.title)}} select={chartSelect} page={page}/>)}</div>
         </>:page==='Mobilisation'?<><MobiliserTargets title={numbered(page,5,'Mobiliser monthly targets')} scope={scope} canEdit={canEdit} start={start} tx={tx}/><div className="chart-grid">{charts.map((spec,index)=>{const titled={...spec,title:numbered(page,6+index,spec.title)};return spec.title.includes('Registration funnel')?<FunnelPanel key={spec.title} title={titled.title} spec={titled}/>:<BarPanel key={spec.title} spec={titled} select={chartSelect} page={page}/>})}</div><MobilisationTables scope={mobilisationScope} store={store} register={register} open={editor=>push({kind:'candidate-record',editor})} notify={notify} canEdit={canEdit} storageError={initialRegister.error}/></>
@@ -510,12 +514,12 @@ function Dashboard(){
             <button className="button secondary" onClick={()=>void startWorkflow('batch')}>{tx('Create batch')}</button>
             <button className="button primary" onClick={()=>void startWorkflow('enrollment')}><Plus size={16}/> {tx('Enroll candidate')}</button>
           </div>:undefined}/>
-          {registerFor('Training')}
+
         </>
         :page==='Assessment'?<><div className="chart-grid">{numberedCharts.slice(0,4).map(spec=><BarPanel key={spec.title} spec={spec} select={chartSelect} page={page}/>)}</div><div className="chart-grid">{numberedCharts.slice(4).map(spec=><BarPanel key={spec.title} spec={spec} select={chartSelect} page={page}/>)}</div>{canEdit&&<AssessmentBatchEntry scope={scope} store={store} saveStore={saveStore}/>}<Table title={numbered(page,12,'Batches')} {...batchRecords(scope.batches,scope,openDetail)} notify={notify}/></>
-        :page==='Employment Readiness'?<><div className="chart-grid"><BarPanel spec={{...charts[0],title:numbered(page,5,charts[0].title)}} select={chartSelect} page={page}/><BarPanel spec={{...charts[2],title:numbered(page,6,charts[2].title),primary:'Placement-ready',second:'Due candidates'}} select={chartSelect} page={page}/><BarPanel spec={{...charts[3],title:numbered(page,7,charts[3].title)}} select={chartSelect} page={page}/></div><div className="readiness-quick"><strong>Quick filters</strong>{[['profile','Incomplete profiles'],['documents','Unverified documents'],['resume','Missing resumes']].map(([key,label])=><button key={key} aria-pressed={readinessFilter===key} onClick={()=>setReadinessFilter(readinessFilter===key?'':key)}>{label}</button>)}</div><Table title={numbered(page,8,'Candidate readiness')} {...editRows(personRecords(readinessPeople,scope,store,openDetail,page),'readiness')} plainFirst staticRows showEdit={canEdit} notify={notify} action={canEdit?<button className="button primary" onClick={()=>void startWorkflow('readiness')}>{tx('Update candidate readiness')}</button>:undefined}/>{registerFor('Employment Readiness')}</>
-        :page==='Placement & Retention'?<><div className="workflow-heading"><div><span>Placement workflow</span><h2>Placement opportunities and outcomes</h2></div></div><div className="chart-grid"><FunnelPanel title={numbered(page,5,charts[0].title)} spec={charts[0]}/>{charts.slice(1,7).map((spec,index)=><BarPanel key={spec.title} spec={{...spec,title:numbered(page,6+index,spec.title)}} select={chartSelect} page={page}/>)}</div><Table title={numbered(page,12,'Placement records')} {...editRows(placementAttemptRecords(scope,store,openDetail),'placement')} plainFirst staticRows showEdit={canEdit} notify={notify} action={canEdit?<button className="button primary" onClick={()=>void startWorkflow('placement')}>{tx('Add Placement Record')}</button>:undefined}/><div className="workflow-heading retention"><div><span>Post-placement follow-up</span><h2>Retention and employment status</h2></div></div><div className="retention-group"><RetentionPanel title={numbered(page,13,'Employment retention by milestone')} scope={scope} select={chartSelect} page={page}/><div className="chart-grid"><BarPanel spec={{...charts[7],title:numbered(page,14,charts[7].title)}} select={chartSelect} page={page}/><BarPanel spec={{...charts[8],title:numbered(page,15,charts[8].title)}} select={chartSelect} page={page}/></div></div><Table title={numbered(page,16,'Follow-up records')} {...editRows(followupRecords(scope,openDetail),'followup')} plainFirst staticRows showEdit={canEdit} notify={notify} action={canEdit?<button className="button primary" onClick={()=>void startWorkflow('followup')}>{tx('Add Follow-up Record')}</button>:undefined}/>{registerFor('Placement & Retention')}</>
-        :page==='Employers'?<><div className="chart-grid">{numberedCharts.map(spec=><BarPanel key={spec.title} spec={spec} select={chartSelect} page={page}/>)}</div><Table title={numbered(page,13,'Employer pipeline')} {...employersForPage()} plainFirst staticRows showEdit={canEdit} notify={notify}/>{registerFor('Employers')}</>:null}
+        :page==='Employment Readiness'?<><div className="chart-grid"><BarPanel spec={{...charts[0],title:numbered(page,5,charts[0].title)}} select={chartSelect} page={page}/><BarPanel spec={{...charts[2],title:numbered(page,6,charts[2].title),primary:'Placement-ready',second:'Due candidates'}} select={chartSelect} page={page}/><BarPanel spec={{...charts[3],title:numbered(page,7,charts[3].title)}} select={chartSelect} page={page}/></div><div className="readiness-quick"><strong>Quick filters</strong>{[['profile','Incomplete profiles'],['documents','Unverified documents'],['resume','Missing resumes']].map(([key,label])=><button key={key} aria-pressed={readinessFilter===key} onClick={()=>setReadinessFilter(readinessFilter===key?'':key)}>{label}</button>)}</div><Table title={numbered(page,8,'Candidate readiness')} {...editRows(personRecords(readinessPeople,scope,store,openDetail,page),'readiness')} plainFirst staticRows showEdit={canEdit} notify={notify} action={canEdit?<button className="button primary" onClick={()=>void startWorkflow('readiness')}>{tx('Update candidate readiness')}</button>:undefined}/></>
+        :page==='Placement & Retention'?<><div className="workflow-heading"><div><span>Placement workflow</span><h2>Placement opportunities and outcomes</h2></div></div><div className="chart-grid"><FunnelPanel title={numbered(page,5,charts[0].title)} spec={charts[0]}/>{charts.slice(1,7).map((spec,index)=><BarPanel key={spec.title} spec={{...spec,title:numbered(page,6+index,spec.title)}} select={chartSelect} page={page}/>)}</div><Table title={numbered(page,12,'Placement records')} {...editRows(placementAttemptRecords(scope,store,openDetail),'placement')} plainFirst staticRows showEdit={canEdit} notify={notify} action={canEdit?<button className="button primary" onClick={()=>void startWorkflow('placement')}>{tx('Add Placement Record')}</button>:undefined}/><div className="workflow-heading retention"><div><span>Post-placement follow-up</span><h2>Retention and employment status</h2></div></div><div className="retention-group"><RetentionPanel title={numbered(page,13,'Employment retention by milestone')} scope={scope} select={chartSelect} page={page}/><div className="chart-grid"><BarPanel spec={{...charts[7],title:numbered(page,14,charts[7].title)}} select={chartSelect} page={page}/><BarPanel spec={{...charts[8],title:numbered(page,15,charts[8].title)}} select={chartSelect} page={page}/></div></div><Table title={numbered(page,16,'Follow-up records')} {...editRows(followupRecords(scope,openDetail),'followup')} plainFirst staticRows showEdit={canEdit} notify={notify} action={canEdit?<button className="button primary" onClick={()=>void startWorkflow('followup')}>{tx('Add Follow-up Record')}</button>:undefined}/></>
+        :page==='Employers'?<><div className="chart-grid">{numberedCharts.map(spec=><BarPanel key={spec.title} spec={spec} select={chartSelect} page={page}/>)}</div><Table title={numbered(page,13,'Employer pipeline')} {...employersForPage()} plainFirst staticRows showEdit={canEdit} notify={notify}/></>:null}
         <footer className="main-footer"><span>Voice of Needy Foundation · Livelihood Integrated Data System</span><span><FlaskConical size={14}/> All records and figures are fictional.</span></footer>
       </main>
     </div>
